@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Shouldly;
 using System;
 using System.IO;
+using System.Linq;
 using static CK.Testing.MonitorTestHelper;
 
 namespace CK.TypeScript.Transform.Tests;
@@ -143,6 +144,38 @@ public class JsonTests
     public void EnsureJsonValue( string text, string path, string value, string expected )
     {
         Edit( text, e => e.EnsureJsonValue( path, value ) ).ShouldBe( expected );
+    }
+
+    [TestCase( "{ \"a\": [] }", "{ \"a\": [ \"x\" ] }" )]
+    [TestCase( "{ \"a\": [ ] }", "{ \"a\": [ \"x\" ] }" )]
+    [TestCase( "{ \"a\": [ 1, 2 ] }", "{ \"a\": [ 1, 2, \"x\" ] }" )]
+    [TestCase( "{\n  \"a\": [\n  ]\n}", "{\n  \"a\": [\n    \"x\"\n  ]\n}" )]
+    [TestCase( "{\n  \"a\": [\n    1, // one\n    { \"b\": 2 } // two\n  ]\n}", "{\n  \"a\": [\n    1, // one\n    { \"b\": 2 }, // two\n    \"x\"\n  ]\n}" )]
+    [TestCase( "{\n  \"a\": [\n    -1,\n  ]\n}", "{\n  \"a\": [\n    -1,\n    \"x\",\n  ]\n}" )]
+    public void AddJsonArrayItem_layout( string text, string expected )
+    {
+        Edit( text, e => e.AddJsonArrayItem( "a", "\"x\"" ) ).ShouldBe( expected );
+    }
+
+    [TestCase( "{ \"a\": [ 1 ] }", 0, "{ \"a\": [] }" )]
+    [TestCase( "{ \"a\": [ 1, [ 2, 3 ], -4 ] }", 1, "{ \"a\": [ 1, -4 ] }" )]
+    [TestCase( "{ \"a\": [ 1, [ 2, 3 ], -4 ] }", 2, "{ \"a\": [ 1, [ 2, 3 ] ] }" )]
+    [TestCase( "{\n  \"a\": [\n    // about 1\n    1,\n    { \"b\": 2 } // two\n  ]\n}", 0, "{\n  \"a\": [\n    { \"b\": 2 } // two\n  ]\n}" )]
+    [TestCase( "{\n  \"a\": [\n    1, // one\n    2 // two\n  ]\n}", 1, "{\n  \"a\": [\n    1 // one\n  ]\n}" )]
+    public void RemoveJsonArrayItem_layout( string text, int index, string expected )
+    {
+        Edit( text, e => e.RemoveJsonArrayItem( "a", index ) ).ShouldBe( expected );
+    }
+
+    [Test]
+    public void GetJsonArrayItems_gives_the_text_of_each_item()
+    {
+        var code = new JsonAnalyzer().ParseOrThrow( "{ \"a\": [ \"*, X\", { \"Name\": \"T, Y\" }, -2, [] ], \"b\": 1 }" );
+        var a = (JsonArraySpan)code.FindJsonProperty( "a" )!.Value!;
+        code.GetJsonArrayItems( a ).Select( i => code.GetJsonText( i ) ).ShouldBe( ["\"*, X\"", "{ \"Name\": \"T, Y\" }", "-2", "[]"] );
+        // The value of "b" is not an array.
+        using var editor = new SourceCodeEditor( TestHelper.Monitor, code, new JsonAnalyzer() );
+        editor.AddJsonArrayItem( "b", "1" ).ShouldBeFalse();
     }
 
     [TestCase( "{ \"a\" 1 }" )]

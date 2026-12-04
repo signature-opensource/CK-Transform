@@ -30,7 +30,9 @@ A path is a list of property names; its string form separates them with `:`, lik
 (`OrdinalIgnoreCase`).
 
 [`JsonSourceCodeExtensions`](JsonSourceCodeExtensions.cs) navigates a `SourceCode`: `GetJsonRootObject`,
-`FindJsonObject`, `FindJsonProperty`, `GetJsonValueText`, and `JsonSourceCodeExtensions.SplitJsonPath`.
+`FindJsonObject`, `FindJsonProperty`, `GetJsonValueText`, `GetJsonText` (the text of any value span),
+`GetJsonArrayItems` (the spans of the items of an array, a negative number included) and
+`JsonSourceCodeExtensions.SplitJsonPath`.
 
 ## Editing
 
@@ -54,6 +56,8 @@ string result = editor.Code.ToString();
 | `AddJsonProperty( objectPath, name, jsonValue )` | Adds the property after the last one, with the indentation of its siblings. The comma is inserted right after the previous value, before its trailing comment. A trailing comma style is kept. An empty object becomes a multi-line one. |
 | `EnsureJsonValue( path, jsonValue )` | `SetJsonValue` when the property exists, `AddJsonProperty` in its object otherwise. |
 | `RemoveJsonProperty( path )` | Removes the property, its comma, the comments on the lines above it and the comment after it on its line. The last property gives the comment of its previous comma back to the previous value. An object left empty without comment becomes `{}`. |
+| `AddJsonArrayItem( arrayPath, jsonValue )` | Adds the item after the last one, like `AddJsonProperty` (comma, trailing comment, trailing comma style). An empty array becomes `[ value ]`, or a multi-line one when its brackets are on different lines. |
+| `RemoveJsonArrayItem( arrayPath, index )` | Removes the item like `RemoveJsonProperty` removes a property. An array left empty without comment becomes `[]`. |
 
 A value is given as JSON text written with a zero base indentation: a multi-line value is indented at the level of its
 property. The line endings are the ones of the document (its first line ending, or `Environment.NewLine` when it has

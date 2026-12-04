@@ -129,17 +129,26 @@ public static class JsonCodeEditorExtensions
             }
             return editor.Reparse();
         }
-        bool multiLine = layout.IsLineStart( last.NameIndex );
-        var indentation = multiLine ? layout.LineIndentation( last.NameIndex ) : "";
-        var newProp = ParseProperty( editor.Monitor, name, layout.Indent( jsonValue, indentation ) );
+        return AppendAfter( editor, layout, last.NameIndex, last.Span.End,
+                            indentation => ParseProperty( editor.Monitor, name, layout.Indent( jsonValue, indentation ) ) );
+    }
+
+    // Appends an item (a property, a value) after the last one of its container (beg and end: the tokens of the last
+    // one), with its separator, on the layout of the last one (its own line or the same line).
+    static bool AppendAfter( SourceCodeEditor editor, Layout layout, int lastBeg, int lastEnd, Func<string, List<Token>?> create )
+    {
+        var tokens = editor.Code.Tokens;
+        bool multiLine = layout.IsLineStart( lastBeg );
+        var indentation = multiLine ? layout.LineIndentation( lastBeg ) : "";
+        var newProp = create( indentation );
         if( newProp == null ) return false;
-        int lastIdx = last.Span.End - 1;
+        int lastIdx = lastEnd - 1;
         var lastToken = tokens[lastIdx];
         bool lastEndsLine = HasNewLine( lastToken.TrailingTrivias );
-        if( tokens[last.Span.End].TokenType == TokenType.Comma )
+        if( tokens[lastEnd].TokenType == TokenType.Comma )
         {
-            // A trailing comma: the new property goes after it, with its own trailing comma.
-            int commaIdx = last.Span.End;
+            // A trailing comma: the new item goes after it, with its own trailing comma.
+            int commaIdx = lastEnd;
             var comma = tokens[commaIdx];
             newProp[0] = With( newProp[0], leading: Whitespace( multiLine ? indentation : "" ) );
             newProp[^1] = With( newProp[^1], trailing: ImmutableArray<Trivia>.Empty );
@@ -231,21 +240,23 @@ public static class JsonCodeEditorExtensions
         if( !CheckEditor( editor ) ) return false;
         var p = FindProperty( editor, path, comparison );
         if( p == null ) return false;
-        var o = p.Owner;
-        Throw.DebugAssert( o != null );
+        return RemoveItem( editor, p.Span.Beg, p.Span.End );
+    }
+
+    // Removes an item (a property, a value) of its container with its separator (beg and end: its tokens).
+    static bool RemoveItem( SourceCodeEditor editor, int beg, int end )
+    {
         var tokens = editor.Code.Tokens;
-        int beg = p.Span.Beg;
-        int end = p.Span.End;
         using( var e = editor.OpenGlobalEditor() )
         {
             if( tokens[end].TokenType == TokenType.Comma )
             {
-                // Removes the property and its comma (and the comment after the comma).
+                // Removes the item and its comma (and the comment after the comma).
                 e.RemoveRange( beg, end - beg + 1 );
             }
             else if( tokens[beg - 1].TokenType == TokenType.Comma )
             {
-                // The last property: removes the previous comma. The previous value keeps the comment of the comma
+                // The last item: removes the previous comma. The previous value keeps the comment of the comma
                 // (it was about it) or takes the end of line of the removed property.
                 var comma = tokens[beg - 1];
                 var previous = tokens[beg - 2];
@@ -257,7 +268,7 @@ public static class JsonCodeEditorExtensions
             }
             else
             {
-                // The only property.
+                // The only item.
                 var open = tokens[beg - 1];
                 var close = tokens[end];
                 if( IsWhitespaceOnly( open.TrailingTrivias ) && IsWhitespaceOnly( close.LeadingTrivias ) )
@@ -276,6 +287,101 @@ public static class JsonCodeEditorExtensions
                                            string path,
                                            StringComparison comparison = StringComparison.Ordinal )
         => RemoveJsonProperty( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), comparison );
+
+    /// <summary>
+    /// Appends a value at the end of an array, on the layout of its last item (its own line or the same line). An empty
+    /// array becomes <c>[ value ]</c>, or a multi-line one when it spans lines.
+    /// </summary>
+    /// <param name="editor">This editor.</param>
+    /// <param name="path">The path of the property whose value is the array.</param>
+    /// <param name="jsonValue">The value (JSON), written with a zero base indentation.</param>
+    /// <param name="comparison">The property name comparison.</param>
+    /// <returns>True on success, false on error.</returns>
+    public static bool AddJsonArrayItem( this SourceCodeEditor editor,
+                                         IReadOnlyList<string> path,
+                                         string jsonValue,
+                                         StringComparison comparison = StringComparison.Ordinal )
+    {
+        if( !CheckEditor( editor ) ) return false;
+        var a = FindArray( editor, path, comparison );
+        if( a == null ) return false;
+        var layout = new Layout( editor.Code );
+        var items = editor.Code.GetJsonArrayItems( a );
+        if( items.Count > 0 )
+        {
+            var last = items[^1];
+            return AppendAfter( editor, layout, last.Beg, last.End,
+                                indentation => ParseValue( editor.Monitor, layout.Indent( jsonValue, indentation ) ) );
+        }
+        var tokens = editor.Code.Tokens;
+        int openIdx = a.Span.Beg;
+        int closeIdx = a.Span.End - 1;
+        var open = tokens[openIdx];
+        var close = tokens[closeIdx];
+        var arrayIndentation = layout.LineIndentation( openIdx );
+        bool multiLine = HasNewLine( open.TrailingTrivias ) || HasNewLine( close.LeadingTrivias );
+        var itemIndentation = multiLine ? arrayIndentation + layout.IndentUnit : arrayIndentation;
+        var item = ParseValue( editor.Monitor, layout.Indent( jsonValue, itemIndentation ) );
+        if( item == null ) return false;
+        item[0] = With( item[0], leading: Whitespace( multiLine ? itemIndentation : " " ) );
+        item[^1] = With( item[^1], trailing: Whitespace( multiLine ? layout.NewLine : " " ) );
+        using( var e = editor.OpenGlobalEditor() )
+        {
+            if( IsWhitespaceOnly( open.TrailingTrivias ) ) e.Replace( openIdx, With( open, trailing: multiLine ? Whitespace( layout.NewLine ) : ImmutableArray<Trivia>.Empty ) );
+            if( IsWhitespaceOnly( close.LeadingTrivias ) ) e.Replace( closeIdx, With( close, leading: multiLine ? Whitespace( arrayIndentation ) : ImmutableArray<Trivia>.Empty ) );
+            e.InsertAt( openIdx + 1, item.ToArray() );
+        }
+        return editor.Reparse();
+    }
+
+    /// <inheritdoc cref="AddJsonArrayItem(SourceCodeEditor, IReadOnlyList{string}, string, StringComparison)"/>
+    public static bool AddJsonArrayItem( this SourceCodeEditor editor,
+                                         string path,
+                                         string jsonValue,
+                                         StringComparison comparison = StringComparison.Ordinal )
+        => AddJsonArrayItem( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), jsonValue, comparison );
+
+    /// <summary>
+    /// Removes an item of an array with its comma, the comments on the lines above it and the comment that follows it on
+    /// its line. An array that becomes empty is written <c>[]</c> when it has no comment.
+    /// </summary>
+    /// <param name="editor">This editor.</param>
+    /// <param name="path">The path of the property whose value is the array.</param>
+    /// <param name="index">The index of the item (see <see cref="JsonSourceCodeExtensions.GetJsonArrayItems"/>).</param>
+    /// <param name="comparison">The property name comparison.</param>
+    /// <returns>True on success, false on error.</returns>
+    public static bool RemoveJsonArrayItem( this SourceCodeEditor editor,
+                                            IReadOnlyList<string> path,
+                                            int index,
+                                            StringComparison comparison = StringComparison.Ordinal )
+    {
+        if( !CheckEditor( editor ) ) return false;
+        var a = FindArray( editor, path, comparison );
+        if( a == null ) return false;
+        var items = editor.Code.GetJsonArrayItems( a );
+        if( index < 0 || index >= items.Count )
+        {
+            editor.Monitor.Error( $"The JSON array '{string.Join( ':', path )}' has no item {index} (it has {items.Count})." );
+            return false;
+        }
+        return RemoveItem( editor, items[index].Beg, items[index].End );
+    }
+
+    /// <inheritdoc cref="RemoveJsonArrayItem(SourceCodeEditor, IReadOnlyList{string}, int, StringComparison)"/>
+    public static bool RemoveJsonArrayItem( this SourceCodeEditor editor,
+                                            string path,
+                                            int index,
+                                            StringComparison comparison = StringComparison.Ordinal )
+        => RemoveJsonArrayItem( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), index, comparison );
+
+    static JsonArraySpan? FindArray( SourceCodeEditor editor, IReadOnlyList<string> path, StringComparison comparison )
+    {
+        var p = FindProperty( editor, path, comparison );
+        if( p == null ) return null;
+        if( p.Value is JsonArraySpan a ) return a;
+        editor.Monitor.Error( $"The JSON property '{string.Join( ':', path )}' is not an array." );
+        return null;
+    }
 
     static bool CheckEditor( SourceCodeEditor editor )
     {
