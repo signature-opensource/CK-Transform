@@ -113,6 +113,41 @@ public class JsonTests
         Edit( text, e => e.AddJsonProperty( "", "b", "2" ) ).ShouldBe( expected );
     }
 
+    [TestCase( "{\n  \"a\": 1,\n  \"c\": 3\n}", "{\n  \"a\": 1,\n  \"b\": 2,\n  \"c\": 3\n}" )]
+    [TestCase( "{\n  \"a\": 1, // c\n  \"c\": 3\n}", "{\n  \"a\": 1, // c\n  \"b\": 2,\n  \"c\": 3\n}" )]
+    [TestCase( "{\n  \"x\": 0,\n  \"a\": 1\n}", "{\n  \"x\": 0,\n  \"a\": 1,\n  \"b\": 2\n}" )]
+    [TestCase( "{ \"a\": 1, \"c\": 3 }", "{ \"a\": 1, \"b\": 2, \"c\": 3 }" )]
+    [TestCase( "{\n  \"a\": { \"x\": 0 },\n  \"c\": 3\n}", "{\n  \"a\": { \"x\": 0 },\n  \"b\": 2,\n  \"c\": 3\n}" )]
+    public void AddJsonProperty_after_a_property( string text, string expected )
+    {
+        Edit( text, e => e.AddJsonProperty( "", "b", "2", after: "a" ) ).ShouldBe( expected );
+    }
+
+    [Test]
+    public void AddJsonProperty_after_a_missing_property_is_an_error()
+    {
+        var analyzer = new JsonAnalyzer();
+        var code = analyzer.ParseOrThrow( "{ \"a\": 1 }" );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        using( var editor = new SourceCodeEditor( TestHelper.Monitor, code, analyzer ) )
+        {
+            editor.AddJsonProperty( "", "b", "2", after: "z" ).ShouldBeFalse();
+            texts.ShouldContain( "The JSON object '' has no property 'z'." );
+        }
+        code.ToString().ShouldBe( "{ \"a\": 1 }" );
+    }
+
+    [Test]
+    public void EnsureJsonValue_after_a_property()
+    {
+        var text = "{\n  \"Domain\": \"A/B\",\n  \"AppContexts\": {}\n}";
+        var added = Edit( text, e => e.EnsureJsonValue( "GlobalDomainPrefix", "\"A\"", after: "Domain" ) );
+        added.ShouldBe( "{\n  \"Domain\": \"A/B\",\n  \"GlobalDomainPrefix\": \"A\",\n  \"AppContexts\": {}\n}" );
+        // An existing property keeps its place.
+        Edit( added, e => e.EnsureJsonValue( "GlobalDomainPrefix", "\"A/B\"", after: "AppContexts" ) )
+            .ShouldBe( "{\n  \"Domain\": \"A/B\",\n  \"GlobalDomainPrefix\": \"A/B\",\n  \"AppContexts\": {}\n}" );
+    }
+
     [Test]
     public void AddJsonProperty_in_an_empty_object_without_new_line_uses_the_environment_one()
     {
