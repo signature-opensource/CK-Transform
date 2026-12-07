@@ -90,9 +90,42 @@ public static class JsonSourceCodeExtensions
     /// <param name="code">This source code.</param>
     /// <param name="property">The property.</param>
     /// <returns>The text of the value, without its leading and trailing trivias.</returns>
-    public static string GetJsonValueText( this SourceCode code, JsonPropertySpan property )
+    public static string GetJsonValueText( this SourceCode code, JsonPropertySpan property ) => GetJsonText( code, property.ValueSpan );
+
+    /// <summary>
+    /// Gets the items of an array: the tokens of each value (a nested object or array is one item).
+    /// </summary>
+    /// <param name="code">This source code.</param>
+    /// <param name="array">The array.</param>
+    /// <returns>The token spans of the items, in order.</returns>
+    public static IReadOnlyList<TokenSpan> GetJsonArrayItems( this SourceCode code, JsonArraySpan array )
     {
-        var v = property.ValueSpan;
+        var tokens = code.Tokens;
+        var nested = array.Children.ToDictionary( c => c.Span.Beg );
+        var items = new List<TokenSpan>();
+        int i = array.Span.Beg + 1;
+        int close = array.Span.End - 1;
+        while( i < close )
+        {
+            int beg = i;
+            if( nested.TryGetValue( i, out var c ) ) i = c.Span.End;
+            else if( tokens[i].TokenType == TokenType.Minus ) i += 2;
+            else ++i;
+            items.Add( new TokenSpan( beg, i ) );
+            if( i < close && tokens[i].TokenType == TokenType.Comma ) ++i;
+        }
+        return items;
+    }
+
+    /// <summary>
+    /// Gets the source text of tokens, without the leading trivias of the first one and the trailing trivias of the
+    /// last one (the text of a value: see <see cref="GetJsonValueText"/> and <see cref="GetJsonArrayItems"/>).
+    /// </summary>
+    /// <param name="code">This source code.</param>
+    /// <param name="v">The tokens.</param>
+    /// <returns>The text.</returns>
+    public static string GetJsonText( this SourceCode code, TokenSpan v )
+    {
         var b = new System.Text.StringBuilder();
         for( int i = v.Beg; i < v.End; ++i )
         {

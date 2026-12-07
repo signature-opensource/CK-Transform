@@ -7,7 +7,7 @@ Register `TypeScriptLanguage` in a `TransformerHost` to apply `create <ts> trans
 (`EnsureImportStatement`, also callable from code with an `ImportLine`) merges an import into the existing ones.
 
 `JsonLanguage` and `JsonAnalyzer` handle JSON with comments (`.json`, `.jsonc`) with the same tokenizer;
-`JsonCodeEditorExtensions` (`SetJsonValue`, `AddJsonProperty`, `EnsureJsonValue`, `RemoveJsonProperty`) edit a document by
+`JsonCodeEditorExtensions` (`SetJsonValue`, `AddJsonProperty`, `EnsureJsonValue`, `RemoveJsonProperty`, `AddJsonArrayItem`, `RemoveJsonArrayItem`) edit a document by
 path and keep its comments and layout.
 
 See the [README](https://github.com/signature-opensource/CK-Transform/blob/stable/CK.TypeScript.Transform/README.md).
