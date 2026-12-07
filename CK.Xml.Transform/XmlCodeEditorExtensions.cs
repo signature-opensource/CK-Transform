@@ -25,7 +25,9 @@ public static class XmlCodeEditorExtensions
     /// Adds an element (or several, with their comments) in a parent element, after one of its child elements or after
     /// its last one. It is written on its own line with the indentation of its siblings when they are on their own line
     /// (inline otherwise). A parent without child elements (<c>&lt;X /&gt;</c>, <c>&lt;X&gt;&lt;/X&gt;</c>) becomes a
-    /// multi-line one when it starts a line, indented by the indentation unit of the document.
+    /// multi-line one when it starts a line, indented by the indentation unit of the document. When blank lines are above
+    /// and below the anchor (the siblings are separated by blank lines), the fragment comes after the blank line below and
+    /// is followed by one when a sibling follows it.
     /// </summary>
     /// <param name="editor">This editor.</param>
     /// <param name="parent">The parent element.</param>
@@ -63,11 +65,27 @@ public static class XmlCodeEditorExtensions
             var indentation = multiLine ? layout.LineIndentation( anchor.StartTagIndex ) : "";
             var fragment = ParseFragment( editor.Monitor, layout, xml, indentation, out firstElement, out var fragmentEnd );
             if( fragment == null ) return null;
+            Token? next = null;
             if( multiLine )
             {
                 if( EndsLine( lastToken.TrailingTrivias ) )
                 {
-                    SetFragmentLayout( fragment, fragmentEnd, Whitespace( indentation ), Whitespace( layout.NewLine ) );
+                    int anchorStart = anchor.StartTagIndex;
+                    if( anchorStart > 0
+                        && EndsLine( tokens[anchorStart - 1].TrailingTrivias )
+                        && SplitBlankLines( tokens[anchorStart].LeadingTrivias, out _, out _ )
+                        && SplitBlankLines( tokens[last + 1].LeadingTrivias, out var blank, out var rest ) )
+                    {
+                        // Blank lines are above and below the anchor (the siblings are separated by blank lines): the
+                        // new element comes after the blank line below, and is followed by one when a sibling follows it.
+                        SetFragmentLayout( fragment, fragmentEnd, blank.AddRange( Whitespace( indentation ) ), Whitespace( layout.NewLine ) );
+                        var t = tokens[last + 1];
+                        next = WithLeading( t, t.TokenType.IsXmlEndTag() ? rest : blank.AddRange( rest ) );
+                    }
+                    else
+                    {
+                        SetFragmentLayout( fragment, fragmentEnd, Whitespace( indentation ), Whitespace( layout.NewLine ) );
+                    }
                 }
                 else
                 {
@@ -82,6 +100,7 @@ public static class XmlCodeEditorExtensions
             insertIndex = last + 1;
             using( var e = editor.OpenGlobalEditor() )
             {
+                if( next != null ) e.Replace( insertIndex, next );
                 e.InsertAt( insertIndex, fragment.ToArray() );
             }
         }
@@ -165,7 +184,8 @@ public static class XmlCodeEditorExtensions
 
     /// <summary>
     /// Removes an element. When it starts a line, its line is removed with the comments on the lines right above it (up
-    /// to a blank line) and the comment after it on its line. A parent left without child elements is not removed (see
+    /// to a blank line) and the comment after it on its line; the blank line above goes too when a blank line or the end
+    /// tag of the parent follows. A parent left without child elements is not removed (see
     /// <see cref="XmlElementSpan.HasElements"/>).
     /// </summary>
     /// <param name="editor">This editor.</param>
@@ -396,8 +416,17 @@ public static class XmlCodeEditorExtensions
         ImmutableArray<Trivia> kept;
         if( layout.IsLineStart( beg ) )
         {
-            kept = KeptAbove( start.LeadingTrivias, beg == 0 || EndsLine( tokens[beg - 1].TrailingTrivias ) );
+            bool leadingStartsLine = beg == 0 || EndsLine( tokens[beg - 1].TrailingTrivias );
+            kept = KeptAbove( start.LeadingTrivias, leadingStartsLine );
             if( !EndsLine( lastToken.TrailingTrivias ) ) nextLeading = RemoveFirstLineBreak( nextLeading );
+            // A blank line above the removed lines goes with them when a blank line or the end tag of the parent follows
+            // them: no blank line is doubled nor left before an end tag.
+            if( hasNext
+                && (SplitBlankLines( nextLeading, out _, out _ )
+                    || (tokens[end].TokenType.IsXmlEndTag() && IsWhitespaceOnly( nextLeading ))) )
+            {
+                kept = RemoveLastBlankLine( kept, kept.Length == 1 && leadingStartsLine );
+            }
         }
         else
         {
@@ -459,6 +488,38 @@ public static class XmlCodeEditorExtensions
             }
             return -1;
         }
+    }
+
+    // The leading trivias of a token on a new line (the previous token ends its line) start with blank lines when they
+    // start with a white space with a new line: they are split after its last new line.
+    static bool SplitBlankLines( ImmutableArray<Trivia> leading, out ImmutableArray<Trivia> blank, out ImmutableArray<Trivia> rest )
+    {
+        blank = _none;
+        rest = leading;
+        if( leading.IsEmpty || !leading[0].IsWhitespace ) return false;
+        var ws = leading[0].Content.Span;
+        int nl = ws.LastIndexOf( '\n' );
+        if( nl < 0 ) return false;
+        blank = Whitespace( ws.Slice( 0, nl + 1 ).ToString() );
+        rest = leading.RemoveAt( 0 );
+        if( nl + 1 < ws.Length ) rest = rest.Insert( 0, new Trivia( TokenType.Whitespace, ws.Slice( nl + 1 ).ToString() ) );
+        return true;
+    }
+
+    // Removes the last blank line of kept leading trivias (that end with a new line). The first new line of their last
+    // white space ends a blank line only when this white space is preceded by a line end.
+    static ImmutableArray<Trivia> RemoveLastBlankLine( ImmutableArray<Trivia> kept, bool precededByLineEnd )
+    {
+        if( kept.IsEmpty || !kept[^1].IsWhitespace ) return kept;
+        var ws = kept[^1].Content.Span;
+        int nl = ws.LastIndexOf( '\n' );
+        if( nl < 0 ) return kept;
+        int previous = ws.Slice( 0, nl ).LastIndexOf( '\n' );
+        if( previous < 0 && !precededByLineEnd ) return kept;
+        var content = ws.Slice( 0, previous + 1 );
+        return content.Length == 0
+                ? kept.RemoveAt( kept.Length - 1 )
+                : kept.SetItem( kept.Length - 1, new Trivia( TokenType.Whitespace, content.ToString() ) );
     }
 
     static ImmutableArray<Trivia> RemoveFirstLineBreak( ImmutableArray<Trivia> leading )

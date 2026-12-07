@@ -94,8 +94,8 @@ string result = code.ToString();
 
 | Method | What it does to the layout |
 |--------|----------------------------|
-| `AddXmlElement( parent, xml, after )` | Adds the fragment (elements, with their comments) after `after` or after the last child element, on its own line with the indentation of its siblings (inline when they are inline). A parent without child elements (`<X />`, `<X></X>`) becomes a multi-line one when it starts a line, indented by the indentation unit of the document. Returns the first added element. |
-| `RemoveXmlElement( element )` | Removes the element; when it starts a line, its line, the comments on the lines right above it (up to a blank line) and the comment after it on its line. A parent left without child elements is not removed. |
+| `AddXmlElement( parent, xml, after )` | Adds the fragment (elements, with their comments) after `after` or after the last child element, on its own line with the indentation of its siblings (inline when they are inline). A parent without child elements (`<X />`, `<X></X>`) becomes a multi-line one when it starts a line, indented by the indentation unit of the document. When blank lines are above and below the anchor (the siblings are separated by blank lines), the fragment comes after the blank line below, followed by one when a sibling follows it. Returns the first added element. |
+| `RemoveXmlElement( element )` | Removes the element; when it starts a line, its line, the comments on the lines right above it (up to a blank line) and the comment after it on its line; the blank line above goes too when a blank line or the end tag of the parent follows (no blank line is doubled nor left before an end tag). A parent left without child elements is not removed. |
 | `RemoveXmlElements( elements )` | Removes several elements (read before the first removal) the same way. |
 | `SetXmlAttribute( element, name, value )` | Replaces the value token (with its quote), or adds the attribute after the last one. |
 | `RemoveXmlAttribute( element, name )` | Removes the attribute and the white space before it. |

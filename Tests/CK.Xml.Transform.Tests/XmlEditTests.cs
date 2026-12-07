@@ -142,7 +142,9 @@ public class XmlEditTests
 
     [TestCase( "<P>\n  <A/>\n\n  <B/>\n  <C/>\n</P>", "B", "<P>\n  <A/>\n\n  <C/>\n</P>" )]
     [TestCase( "<P>\n  <A/>\n\n  <!-- B -->\n  <B/>\n  <C/>\n</P>", "B", "<P>\n  <A/>\n\n  <C/>\n</P>" )]
-    [TestCase( "<P>\n  <!-- Not about A. -->\n\n  <A/>\n</P>", "A", "<P>\n  <!-- Not about A. -->\n\n</P>" )]
+    [TestCase( "<P>\n  <!-- Not about A. -->\n\n  <A/>\n</P>", "A", "<P>\n  <!-- Not about A. -->\n</P>" )]
+    [TestCase( "<P>\n  <A/>\n\n  <B/>\n\n  <C/>\n</P>", "B", "<P>\n  <A/>\n\n  <C/>\n</P>" )]
+    [TestCase( "<P>\n  <A/>\n\n  <B/>\n</P>", "B", "<P>\n  <A/>\n</P>" )]
     [TestCase( "<P>\n  <!-- A1 --> <!-- A2 -->\n  <!-- A3 -->\n  <A>\n    <B/>\n  </A>\n</P>", "A", "<P>\n</P>" )]
     [TestCase( "<P>\n  <A/>\n</P>", "A", "<P>\n</P>" )]
     [TestCase( "<P><A/> <B/></P>", "A", "<P><B/></P>" )]
@@ -152,6 +154,19 @@ public class XmlEditTests
     public void RemoveXmlElement( string source, string name, string expected )
     {
         Edit( source, ( editor, code ) => editor.RemoveXmlElement( Single( code, name ) ) ).ShouldBe( expected );
+    }
+
+    // Siblings separated by blank lines (above and below the anchor) stay separated by blank lines.
+    [TestCase( "<P>\n\n  <A/>\n\n</P>", "A", "<P>\n\n  <A/>\n\n  <N/>\n</P>" )]
+    [TestCase( "<P>\n\n  <A/>\n\n  <B/>\n</P>", "A", "<P>\n\n  <A/>\n\n  <N/>\n\n  <B/>\n</P>" )]
+    [TestCase( "<P>\n  <A/>\n\n</P>", "A", "<P>\n  <A/>\n  <N/>\n\n</P>" )]
+    [TestCase( "<P>\n\n  <A/>\n  <B/>\n</P>", "A", "<P>\n\n  <A/>\n  <N/>\n  <B/>\n</P>" )]
+    public void AddXmlElement_between_blank_lines( string source, string after, string expected )
+    {
+        var result = Edit( source, ( editor, code ) => editor.AddXmlElement( Single( code, "P" ), "<N/>", Single( code, after ) ).ShouldNotBeNull() );
+        result.ShouldBe( expected );
+        // Removing the new element gives back the source when the blank line below the anchor is followed by a sibling.
+        if( source.Contains( "<B/>" ) ) Edit( result, ( editor, code ) => editor.RemoveXmlElement( Single( code, "N" ) ) ).ShouldBe( source );
     }
 
     [Test]
