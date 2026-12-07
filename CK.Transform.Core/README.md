@@ -55,6 +55,20 @@ An `Analyzer` turns a text into tokens and spans: `Analyzer.Parse( ReadOnlyMemor
 - `LowLevelTokenize( ReadOnlySpan<char> )`: the `LowLevelToken` (a candidate token type and length) at the head of the text;
 - `DoParse( ref TokenizerHead )`: the parsing itself, that accepts tokens and adds spans on the `TokenizerHead`.
 
+### Spans built on demand
+The spans can also be built from the tokens only when they are needed. An analyzer that implements
+`ISourceSpanBuilder` adds no span while parsing: `ISourceSpanBuilder.BuildSpans( SourceCode, SourceSpanCollector )`
+builds them from the `SourceCode.Tokens` the first time `SourceCode.Spans` is read (`SourceCode.HasOnDemandSpans` is
+then true). A transformer that never reads a span (an injection, a plain pattern) never pays for them.
+
+A change of the tokens discards these spans instead of shifting them: they are built again at the next read.
+`SourceCode.Version` is incremented by each change, so a span is valid only for the version it was built for (it is
+detached once the code changes). The editor follows: `SourceCodeEditor.AddSourceSpan` is refused (a span is derived
+from the tokens), `SourceCodeEditor.RemoveSpan` and `SourceCodeEditor.MoveSpanBefore` move the tokens and discard the
+spans. The tokens may not be the ones of a parse (an inserted raw text before a `reparse`): a builder considers an
+unknown token as content without structure. For an example of such an analyzer in a concrete package, see
+[the XML language](../CK.Xml.Transform/README.md).
+
 A `TargetLanguageAnalyzer` is the analyzer of a language that transformers target. It has a `LanguageName` and
 supports the transformer language: it parses the `{span specification}` and the `"pattern"` of the locations of the
 statements (see below) and creates the trivia of an injection point.

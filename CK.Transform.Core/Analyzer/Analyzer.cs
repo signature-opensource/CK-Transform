@@ -1,7 +1,6 @@
 using CK.Core;
 using System;
 using System.Collections.Immutable;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace CK.Transform.Core;
 
@@ -42,7 +41,8 @@ public abstract partial class Analyzer : IAnalyzer, ITokenizerHeadBehavior
     /// This resets any internal state before creating a <see cref="TokenizerHead"/> on the text
     /// and calling <see cref="DoParse(ref TokenizerHead)"/>.
     /// The <see cref="AnalyzerResult"/> is then built form head (see
-    /// <see cref="TokenizerHead.ExtractResult(out SourceCode, out int)"/>).
+    /// <see cref="TokenizerHead.ExtractResult(out SourceCode, out int)"/>). When this analyzer is a
+    /// <see cref="ISourceSpanBuilder"/>, the spans of the code are built on demand by it.
     /// </para>
     /// </summary>
     /// <returns>The analyzer result.</returns>
@@ -62,6 +62,7 @@ public abstract partial class Analyzer : IAnalyzer, ITokenizerHeadBehavior
             throw new CKException( $"Parse error @{p.Line},{p.Column}", ex );
         }
         head.ExtractResult( out var code, out var inlineErrorCount );
+        if( this is ISourceSpanBuilder spanBuilder ) code.SetSpanBuilder( spanBuilder );
         return new AnalyzerResult( code,
                                    head.FirstError,
                                    inlineErrorCount,

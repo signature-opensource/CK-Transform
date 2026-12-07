@@ -28,6 +28,19 @@ public class SourceSpanTests
         code.ToString().ShouldBe( "A { D } { B } C { E }" );
     }
 
+    [Test]
+    public void removing_a_span_updates_the_text()
+    {
+        var a = new TestAnalyzer( useSourceSpanBraceAndBrackets: true );
+        SourceCode code = a.ParseOrThrow( "A { B } C" );
+        code.ToString().ShouldBe( "A { B } C" );
+        using( var editor = new SourceCodeEditor( TestHelper.Monitor, code ) )
+        {
+            editor.RemoveSpan( code.Spans.Single() );
+        }
+        code.ToString().ShouldBe( "A C" );
+    }
+
     // The moved span can be nested anywhere after the target: the spans between them shift, a span that contains both
     // keeps its tokens, a span that contains only the moved one loses them.
     [TestCase( "X { P } { Q { R } S } T", 2, 0, "X { R } { P } { Q S } T",

@@ -206,9 +206,17 @@ public sealed partial class SourceCodeEditor : IDisposable
     /// <summary>
     /// Adds a span. This throws if the span is attached to a root or
     /// if it intersects an existing span.
+    /// <para>
+    /// This is not possible when the spans are built on demand (<see cref="SourceCode.HasOnDemandSpans"/>): they are
+    /// derived from the tokens.
+    /// </para>
     /// </summary>
     /// <param name="newOne">The span to add.</param>
-    public void AddSourceSpan( SourceSpan newOne ) => _code._spans.Add( newOne );
+    public void AddSourceSpan( SourceSpan newOne )
+    {
+        Throw.CheckState( "The spans are built on demand from the tokens.", !_code.HasOnDemandSpans );
+        _code._spans.Add( newOne );
+    }
 
     /// <summary>
     /// Removes a source span with its tokens. The <paramref name="span"/>
@@ -223,7 +231,8 @@ public sealed partial class SourceCodeEditor : IDisposable
         // Detaches the span and its children.
         span.Detach( SourceSpan.DetachMode.KeepChildren );
         // Adjusts, the other spans positions.
-        _code._spans.OnRemoveTokens( span.Span );
+        _code.OnRemoveTokens( span.Span );
+        _code.OnTokensChanged();
     }
 
     /// <summary>
@@ -246,7 +255,7 @@ public sealed partial class SourceCodeEditor : IDisposable
             tokens.Slice( newNext.Span.Beg, span.Span.Beg - newNext.Span.Beg )
                 .CopyTo( tokens.Slice( newNext.Span.Beg + span.Span.Length ) );
             moved.CopyTo( tokens.Slice( newNext.Span.Beg ) );
-            _code._spans.MoveSpanBefore( span, newNext );
+            if( !_code.HasOnDemandSpans ) _code._spans.MoveSpanBefore( span, newNext );
             _code.OnTokensChanged();
         }
         else
@@ -272,7 +281,7 @@ public sealed partial class SourceCodeEditor : IDisposable
                 _tokens[index + i] = tokens[i];
             }
             _tokens.InsertRange( index + count, tokens.Slice( count ) );
-            _code._spans.OnInsertTokens( index, delta, insertBefore );
+            _code.OnInsertTokens( index, delta, insertBefore );
         }
         else if( delta < 0 )
         {
@@ -283,7 +292,7 @@ public sealed partial class SourceCodeEditor : IDisposable
                 _tokens[index + i] = tokens[i];
             }
             _tokens.RemoveRange( index + tokens.Length, positiveDelta );
-            _code._spans.OnRemoveTokens( removedHead );
+            _code.OnRemoveTokens( removedHead );
         }
         else
         {
