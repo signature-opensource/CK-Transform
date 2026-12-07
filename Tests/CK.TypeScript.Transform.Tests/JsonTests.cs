@@ -14,7 +14,8 @@ public class JsonTests
 {
     const string AuthCenter = "Builders:Auth3/Auth3.Auth3.Builder:App:Local:AuthCenter";
 
-    static string ReadSample() => File.ReadAllText( TestHelper.TestProjectFolder.AppendPart( "Samples" ).AppendPart( "ckonf.json" ) );
+    // The expected snippets are written with "\r\n": the sample is read with CRLF line endings whatever its checkout (LF on Linux).
+    static string ReadSample() => File.ReadAllText( TestHelper.TestProjectFolder.AppendPart( "Samples" ).AppendPart( "ckonf.json" ) ).ReplaceLineEndings( "\r\n" );
 
     static string Edit( string text, Func<SourceCodeEditor, bool> edit )
     {
