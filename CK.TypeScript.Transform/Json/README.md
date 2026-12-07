@@ -56,6 +56,8 @@ string result = editor.Code.ToString();
 | `AddJsonProperty( objectPath, name, jsonValue )` | Adds the property after the last one, with the indentation of its siblings. The comma is inserted right after the previous value, before its trailing comment. A trailing comma style is kept. An empty object becomes a multi-line one. |
 | `EnsureJsonValue( path, jsonValue )` | `SetJsonValue` when the property exists, `AddJsonProperty` in its object otherwise. |
 | `RemoveJsonProperty( path )` | Removes the property, its comma, the comments on the lines above it and the comment after it on its line. The last property gives the comment of its previous comma back to the previous value. An object left empty without comment becomes `{}`. |
+| `RenameJsonProperty( path, newName )` | Replaces the name token only: the value, the comments and the place of the property are kept. An error when its object has another property with the new name. |
+| `ReplaceJsonStrings( path, replace, out count )` | Replaces the strings of a value (the whole document for an empty path), not the property names: `replace` gets each string and returns its new value, or null to keep it. The trivias are kept. |
 | `AddJsonArrayItem( arrayPath, jsonValue )` | Adds the item after the last one, like `AddJsonProperty` (comma, trailing comment, trailing comma style). An empty array becomes `[ value ]`, or a multi-line one when its brackets are on different lines. |
 | `RemoveJsonArrayItem( arrayPath, index )` | Removes the item like `RemoveJsonProperty` removes a property. An array left empty without comment becomes `[]`. |
 

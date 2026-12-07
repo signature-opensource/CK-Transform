@@ -289,6 +289,99 @@ public static class JsonCodeEditorExtensions
         => RemoveJsonProperty( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), comparison );
 
     /// <summary>
+    /// Renames a property: only its name changes (its value, its comments and its place are kept). An error when its object
+    /// has another property with the new name.
+    /// </summary>
+    /// <param name="editor">This editor.</param>
+    /// <param name="path">The path of the property.</param>
+    /// <param name="newName">The new name.</param>
+    /// <param name="comparison">The property name comparison.</param>
+    /// <returns>True on success, false on error.</returns>
+    public static bool RenameJsonProperty( this SourceCodeEditor editor,
+                                           IReadOnlyList<string> path,
+                                           string newName,
+                                           StringComparison comparison = StringComparison.Ordinal )
+    {
+        Throw.CheckNotNullArgument( newName );
+        if( !CheckEditor( editor ) ) return false;
+        var p = FindProperty( editor, path, comparison );
+        if( p == null ) return false;
+        var other = p.Owner?.FindProperty( newName, comparison );
+        if( other != null && other != p )
+        {
+            editor.Monitor.Error( $"The JSON property '{string.Join( ':', path )}' can't be renamed: its object already has a property '{newName}'." );
+            return false;
+        }
+        var name = editor.Code.Tokens[p.NameIndex];
+        using( var e = editor.OpenGlobalEditor() )
+        {
+            e.Replace( p.NameIndex, new Token( name.TokenType, name.LeadingTrivias, JsonSerializer.Serialize( newName, _nameOptions ), name.TrailingTrivias ) );
+        }
+        return editor.Reparse();
+    }
+
+    /// <inheritdoc cref="RenameJsonProperty(SourceCodeEditor, IReadOnlyList{string}, string, StringComparison)"/>
+    public static bool RenameJsonProperty( this SourceCodeEditor editor,
+                                           string path,
+                                           string newName,
+                                           StringComparison comparison = StringComparison.Ordinal )
+        => RenameJsonProperty( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), newName, comparison );
+
+    /// <summary>
+    /// Replaces the strings of a value (the property names are not values): <paramref name="replace"/> gets each string
+    /// (unescaped) and returns its new value, or null to keep it. The comments and the layout are kept.
+    /// </summary>
+    /// <param name="editor">This editor.</param>
+    /// <param name="path">The path of the property whose value is scanned, empty for the whole document.</param>
+    /// <param name="replace">Gets the new value of a string, null to keep it.</param>
+    /// <param name="count">The number of strings replaced.</param>
+    /// <param name="comparison">The property name comparison.</param>
+    /// <returns>True on success, false on error.</returns>
+    public static bool ReplaceJsonStrings( this SourceCodeEditor editor,
+                                           IReadOnlyList<string> path,
+                                           Func<string, string?> replace,
+                                           out int count,
+                                           StringComparison comparison = StringComparison.Ordinal )
+    {
+        Throw.CheckNotNullArgument( replace );
+        count = 0;
+        if( !CheckEditor( editor ) ) return false;
+        var tokens = editor.Code.Tokens;
+        int beg = 0, end = tokens.Count;
+        if( path.Count > 0 )
+        {
+            var p = FindProperty( editor, path, comparison );
+            if( p == null ) return false;
+            (beg, end) = (p.ValueSpan.Beg, p.ValueSpan.End);
+        }
+        var replacements = new List<(int Index, Token Token)>();
+        for( int i = beg; i < end; ++i )
+        {
+            var t = tokens[i];
+            // A string followed by a colon is a property name.
+            if( t.TokenType != TokenType.GenericString || (i + 1 < tokens.Count && tokens[i + 1].TokenType == TokenType.Colon) ) continue;
+            var v = replace( JsonAnalyzer.UnescapeString( t.Text.Span ) );
+            if( v == null ) continue;
+            replacements.Add( (i, new Token( t.TokenType, t.LeadingTrivias, JsonSerializer.Serialize( v, _nameOptions ), t.TrailingTrivias )) );
+        }
+        count = replacements.Count;
+        if( count == 0 ) return true;
+        using( var e = editor.OpenGlobalEditor() )
+        {
+            foreach( var (index, token) in replacements ) e.Replace( index, token );
+        }
+        return editor.Reparse();
+    }
+
+    /// <inheritdoc cref="ReplaceJsonStrings(SourceCodeEditor, IReadOnlyList{string}, Func{string, string?}, out int, StringComparison)"/>
+    public static bool ReplaceJsonStrings( this SourceCodeEditor editor,
+                                           string path,
+                                           Func<string, string?> replace,
+                                           out int count,
+                                           StringComparison comparison = StringComparison.Ordinal )
+        => ReplaceJsonStrings( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), replace, out count, comparison );
+
+    /// <summary>
     /// Appends a value at the end of an array, on the layout of its last item (its own line or the same line). An empty
     /// array becomes <c>[ value ]</c>, or a multi-line one when it spans lines.
     /// </summary>
