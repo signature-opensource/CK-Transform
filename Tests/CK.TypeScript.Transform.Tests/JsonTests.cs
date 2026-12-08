@@ -114,6 +114,41 @@ public class JsonTests
         Edit( text, e => e.AddJsonProperty( "", "b", "2" ) ).ShouldBe( expected );
     }
 
+    [TestCase( "{\n  \"a\": 1,\n  \"c\": 3\n}", "{\n  \"a\": 1,\n  \"b\": 2,\n  \"c\": 3\n}" )]
+    [TestCase( "{\n  \"a\": 1, // c\n  \"c\": 3\n}", "{\n  \"a\": 1, // c\n  \"b\": 2,\n  \"c\": 3\n}" )]
+    [TestCase( "{\n  \"x\": 0,\n  \"a\": 1\n}", "{\n  \"x\": 0,\n  \"a\": 1,\n  \"b\": 2\n}" )]
+    [TestCase( "{ \"a\": 1, \"c\": 3 }", "{ \"a\": 1, \"b\": 2, \"c\": 3 }" )]
+    [TestCase( "{\n  \"a\": { \"x\": 0 },\n  \"c\": 3\n}", "{\n  \"a\": { \"x\": 0 },\n  \"b\": 2,\n  \"c\": 3\n}" )]
+    public void AddJsonProperty_after_a_property( string text, string expected )
+    {
+        Edit( text, e => e.AddJsonProperty( "", "b", "2", after: "a" ) ).ShouldBe( expected );
+    }
+
+    [Test]
+    public void AddJsonProperty_after_a_missing_property_is_an_error()
+    {
+        var analyzer = new JsonAnalyzer();
+        var code = analyzer.ParseOrThrow( "{ \"a\": 1 }" );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        using( var editor = new SourceCodeEditor( TestHelper.Monitor, code, analyzer ) )
+        {
+            editor.AddJsonProperty( "", "b", "2", after: "z" ).ShouldBeFalse();
+            texts.ShouldContain( "The JSON object '' has no property 'z'." );
+        }
+        code.ToString().ShouldBe( "{ \"a\": 1 }" );
+    }
+
+    [Test]
+    public void EnsureJsonValue_after_a_property()
+    {
+        var text = "{\n  \"Domain\": \"A/B\",\n  \"AppContexts\": {}\n}";
+        var added = Edit( text, e => e.EnsureJsonValue( "GlobalDomainPrefix", "\"A\"", after: "Domain" ) );
+        added.ShouldBe( "{\n  \"Domain\": \"A/B\",\n  \"GlobalDomainPrefix\": \"A\",\n  \"AppContexts\": {}\n}" );
+        // An existing property keeps its place.
+        Edit( added, e => e.EnsureJsonValue( "GlobalDomainPrefix", "\"A/B\"", after: "AppContexts" ) )
+            .ShouldBe( "{\n  \"Domain\": \"A/B\",\n  \"GlobalDomainPrefix\": \"A/B\",\n  \"AppContexts\": {}\n}" );
+    }
+
     [Test]
     public void AddJsonProperty_in_an_empty_object_without_new_line_uses_the_environment_one()
     {
@@ -166,6 +201,40 @@ public class JsonTests
     public void RemoveJsonArrayItem_layout( string text, int index, string expected )
     {
         Edit( text, e => e.RemoveJsonArrayItem( "a", index ) ).ShouldBe( expected );
+    }
+
+    [TestCase( "{\n  // about a\n  \"a\": /* c */ 1, // d\n  \"b\": 2\n}", "a", "x", "{\n  // about a\n  \"x\": /* c */ 1, // d\n  \"b\": 2\n}" )]
+    [TestCase( "{ \"o\": { \"$Old\": { \"v\": 1 } } }", "o:$Old", "$New", "{ \"o\": { \"$New\": { \"v\": 1 } } }" )]
+    [TestCase( "{ \"a\": 1 }", "a", "A", "{ \"A\": 1 }" )]
+    [TestCase( "{ \"a\": 1 }", "a", "q\"uote", "{ \"q\\\"uote\": 1 }" )]
+    public void RenameJsonProperty_keeps_the_value_and_the_comments( string text, string path, string newName, string expected )
+    {
+        Edit( text, e => e.RenameJsonProperty( path, newName ) ).ShouldBe( expected );
+    }
+
+    [Test]
+    public void RenameJsonProperty_refuses_an_existing_name()
+    {
+        var analyzer = new JsonAnalyzer();
+        using var editor = new SourceCodeEditor( TestHelper.Monitor, analyzer.ParseOrThrow( "{ \"a\": 1, \"b\": 2 }" ), analyzer );
+        using( TestHelper.Monitor.CollectEntries( out var entries ) )
+        {
+            editor.RenameJsonProperty( "a", "B", StringComparison.OrdinalIgnoreCase ).ShouldBeFalse();
+            entries.Count.ShouldBe( 1 );
+        }
+        editor.Code.ToString().ShouldBe( "{ \"a\": 1, \"b\": 2 }" );
+    }
+
+    [TestCase( "", "{ \"$Old\": \"$Old\", \"l\": [ { \"From\": \"$Old\" /* c */, \"To\": \"$X\" } ] }", 2,
+               "{ \"$Old\": \"$New\", \"l\": [ { \"From\": \"$New\" /* c */, \"To\": \"$X\" } ] }" )]
+    [TestCase( "d:a", "{ \"a\": [ \"$Old\" ], \"d\": { \"a\": [ \"x\", \"$Old\" ] } }", 1,
+               "{ \"a\": [ \"$Old\" ], \"d\": { \"a\": [ \"x\", \"$New\" ] } }" )]
+    [TestCase( "", "{ \"a\": 1 }", 0, "{ \"a\": 1 }" )]
+    public void ReplaceJsonStrings_replaces_the_values_not_the_names( string path, string text, int expectedCount, string expected )
+    {
+        int count = -1;
+        Edit( text, e => e.ReplaceJsonStrings( path, s => s == "$Old" ? "$New" : null, out count ) ).ShouldBe( expected );
+        count.ShouldBe( expectedCount );
     }
 
     [Test]
