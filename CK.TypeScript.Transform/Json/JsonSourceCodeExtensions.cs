@@ -93,6 +93,76 @@ public static class JsonSourceCodeExtensions
     public static string GetJsonValueText( this SourceCode code, JsonPropertySpan property ) => GetJsonText( code, property.ValueSpan );
 
     /// <summary>
+    /// Gets the source text of the value of a property, optionally preceded by the comments on the lines above the
+    /// property (or before its name on its line): the text that
+    /// <see cref="JsonCodeEditorExtensions.SetJsonValue(SourceCodeEditor, IReadOnlyList{string}, string, StringComparison, bool)"/>
+    /// writes back when its <c>withLeadingComments</c> is true.
+    /// <para>
+    /// With the comments, the text has a zero base indentation: its lines lose the indentation of the property.
+    /// </para>
+    /// </summary>
+    /// <param name="code">This source code.</param>
+    /// <param name="property">The property.</param>
+    /// <param name="withLeadingComments">
+    /// True to start with the comments above the property, with a zero base indentation. False is
+    /// <see cref="GetJsonValueText(SourceCode, JsonPropertySpan)"/>.
+    /// </param>
+    /// <returns>The text.</returns>
+    public static string GetJsonValueText( this SourceCode code, JsonPropertySpan property, bool withLeadingComments )
+    {
+        var value = GetJsonText( code, property.ValueSpan );
+        if( !withLeadingComments ) return value;
+        var b = new System.Text.StringBuilder();
+        var leading = code.Tokens[property.NameIndex].LeadingTrivias;
+        var (first, last) = GetCommentRange( leading );
+        if( first >= 0 )
+        {
+            for( int i = first; i <= last; ++i ) b.Append( leading[i].Content );
+            if( leading[last].IsBlockComment )
+            {
+                // The block comment ends its line (or the name follows it on its line).
+                var after = last + 1 < leading.Length ? leading[last + 1].Content.ToString() : "";
+                int iNL = after.LastIndexOf( '\n' );
+                b.Append( iNL >= 0 ? after.Substring( 0, iNL + 1 ) : " " );
+            }
+        }
+        b.Append( value );
+        return RemoveIndentation( b.ToString(), new JsonCodeEditorExtensions.Layout( code ).LineIndentation( property.NameIndex ) );
+    }
+
+    /// <summary>
+    /// Gets the index of the first and the last comment of trivias ((-1,-1) when there is no comment).
+    /// </summary>
+    internal static (int First, int Last) GetCommentRange( System.Collections.Immutable.ImmutableArray<Trivia> trivias )
+    {
+        int first = -1, last = -1;
+        for( int i = 0; i < trivias.Length; ++i )
+        {
+            if( trivias[i].IsLineComment || trivias[i].IsBlockComment )
+            {
+                if( first < 0 ) first = i;
+                last = i;
+            }
+        }
+        return (first, last);
+    }
+
+    // The lines after the first one lose the indentation (or the part of it that they start with).
+    static string RemoveIndentation( string text, string indentation )
+    {
+        if( indentation.Length == 0 ) return text;
+        var lines = text.Split( '\n' );
+        for( int i = 1; i < lines.Length; ++i )
+        {
+            var l = lines[i];
+            int n = 0;
+            while( n < indentation.Length && n < l.Length && l[n] == indentation[n] ) ++n;
+            lines[i] = l.Substring( n );
+        }
+        return string.Join( '\n', lines );
+    }
+
+    /// <summary>
     /// Gets the items of an array: the tokens of each value (a nested object or array is one item).
     /// </summary>
     /// <param name="code">This source code.</param>

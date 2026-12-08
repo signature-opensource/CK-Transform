@@ -34,6 +34,11 @@ A path is a list of property names; its string form separates them with `:`, lik
 `GetJsonArrayItems` (the spans of the items of an array, a negative number included) and
 `JsonSourceCodeExtensions.SplitJsonPath`.
 
+`GetJsonValueText( property, withLeadingComments: true )` starts the text of the value with the comments on the lines
+above the property (or before its name on its line), with a zero base indentation: the text that
+`SetJsonValue( path, text, withLeadingComments: true )` writes back. An editor shows a property with its comments
+this way, and the user edits both.
+
 ## Editing
 
 [`JsonCodeEditorExtensions`](JsonCodeEditorExtensions.cs) edits through a `SourceCodeEditor` bound to the `JsonAnalyzer`
@@ -53,6 +58,7 @@ string result = editor.Code.ToString();
 | Method | What it does to the layout |
 |--------|----------------------------|
 | `SetJsonValue( path, jsonValue )` | Replaces the value tokens; the trivias before and after the value (its comments) are kept. |
+| `SetJsonValue( path, jsonValue, withLeadingComments: true )` | The same, and the comments that start `jsonValue` replace the comments on the lines above the property (no comment removes them). The blank lines before the property are kept. |
 | `AddJsonProperty( objectPath, name, jsonValue, after )` | Adds the property after the last one, or after the property named `after` (an error when it doesn't exist), with the indentation of its siblings. The comma is inserted right after the previous value, before its trailing comment. A trailing comma style is kept. An empty object becomes a multi-line one. |
 | `EnsureJsonValue( path, jsonValue, after )` | `SetJsonValue` when the property exists (it keeps its place), `AddJsonProperty` in its object otherwise (after `after` when given). |
 | `RemoveJsonProperty( path )` | Removes the property, its comma, the comments on the lines above it and the comment after it on its line. The last property gives the comment of its previous comma back to the previous value. An object left empty without comment becomes `{}`. |
@@ -62,7 +68,7 @@ string result = editor.Code.ToString();
 | `RemoveJsonArrayItem( arrayPath, index )` | Removes the item like `RemoveJsonProperty` removes a property. An array left empty without comment becomes `[]`. |
 
 A value is given as JSON text written with a zero base indentation: a multi-line value is indented at the level of its
-property. The line endings are the ones of the document (its first line ending, or `Environment.NewLine` when it has
+property (its empty lines stay empty). The line endings are the ones of the document (its first line ending, or `Environment.NewLine` when it has
 none); the indentation unit is read from the document (two spaces when it has no nested property on its own line).
 
 The tests are in [JsonTests](../../Tests/CK.TypeScript.Transform.Tests/JsonTests.cs): they edit a commented

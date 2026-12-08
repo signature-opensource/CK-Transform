@@ -172,6 +172,49 @@ public class JsonTests
         Edit( text, e => e.RemoveJsonProperty( path ) ).ShouldBe( expected );
     }
 
+    [TestCase( "{\n  \"x\": {\n    // about a\n    //  more\n    \"a\": {\n      \"b\": 1 // b\n    }\n  }\n}", "// about a\n//  more\n{\n  \"b\": 1 // b\n}" )]
+    [TestCase( "{\n  \"x\": {\n    \"a\": {\n      \"b\": 1\n    }\n  }\n}", "{\n  \"b\": 1\n}" )]
+    [TestCase( "{\n  \"x\": {\n\n    /* about a\n       more */\n    \"a\": true\n  }\n}", "/* about a\n   more */\ntrue" )]
+    [TestCase( "{\n  \"x\": {\n    /* a */ \"a\": true\n  }\n}", "/* a */ true" )]
+    [TestCase( "{\r\n  \"x\": {\r\n    // about a\r\n    \"a\": {\r\n      \"b\": 1\r\n    }\r\n  }\r\n}", "// about a\r\n{\r\n  \"b\": 1\r\n}" )]
+    public void GetJsonValueText_with_the_leading_comments( string text, string expected )
+    {
+        var code = new JsonAnalyzer().ParseOrThrow( text );
+        code.GetJsonValueText( code.FindJsonProperty( "x:a" )!, withLeadingComments: true ).ShouldBe( expected );
+    }
+
+    // The comments before the value replace the comments above the property; the blank lines before it are kept.
+    [TestCase( "{\n  // old\n  \"a\": 1\n}", "// new\n// more\n2", "{\n  // new\n  // more\n  \"a\": 2\n}" )]
+    [TestCase( "{\n  // old\n  \"a\": 1\n}", "2", "{\n  \"a\": 2\n}" )]
+    [TestCase( "{\n  \"x\": 0,\n\n  // old\n  \"a\": 1\n}", "2", "{\n  \"x\": 0,\n\n  \"a\": 2\n}" )]
+    [TestCase( "{\n  \"x\": 0,\n\n  // old\n  \"a\": 1\n}", "// new\n2", "{\n  \"x\": 0,\n\n  // new\n  \"a\": 2\n}" )]
+    [TestCase( "{\n  \"a\": 1\n}", "/* new\n   more */\n{\n  \"b\": 2 // b\n}", "{\n  /* new\n     more */\n  \"a\": {\n    \"b\": 2 // b\n  }\n}" )]
+    [TestCase( "{\n  \"a\": /* c */ 1 // d\n}", "/* n */ 2", "{\n  /* n */ \"a\": /* c */ 2 // d\n}" )]
+    [TestCase( "{\r\n  // old\r\n  \"a\": 1\r\n}", "// new\n2", "{\r\n  // new\r\n  \"a\": 2\r\n}" )]
+    public void SetJsonValue_with_the_leading_comments( string text, string value, string expected )
+    {
+        Edit( text, e => e.SetJsonValue( "a", value, withLeadingComments: true ) ).ShouldBe( expected );
+    }
+
+    [Test]
+    public void GetJsonValueText_then_SetJsonValue_with_the_leading_comments_is_a_round_trip()
+    {
+        var text = ReadSample();
+        var code = new JsonAnalyzer().ParseOrThrow( text );
+        int count = 0;
+        foreach( var p in code.Spans.AllSpans.OfType<JsonPropertySpan>() )
+        {
+            var path = new System.Collections.Generic.List<string>();
+            for( var s = p; s != null; s = s.Owner?.Parent as JsonPropertySpan ) path.Insert( 0, s.Name );
+            // The properties of the objects in arrays have no path.
+            if( code.FindJsonProperty( path )?.NameIndex != p.NameIndex ) continue;
+            var valueText = code.GetJsonValueText( p, withLeadingComments: true );
+            Edit( text, e => e.SetJsonValue( path, valueText, withLeadingComments: true ) ).ShouldBe( text, string.Join( ':', path ) );
+            ++count;
+        }
+        count.ShouldBeGreaterThan( 10 );
+    }
+
     [TestCase( "{\n  \"a\": /* c */ 1 // d\n}", "a", "2", "{\n  \"a\": /* c */ 2 // d\n}" )]
     [TestCase( "{\n  \"a\": 1\n}", "a", "{\n  \"b\": [ 1, 2 ]\n}", "{\n  \"a\": {\n    \"b\": [ 1, 2 ]\n  }\n}" )]
     [TestCase( "{\n  \"a\": { \"x\": 1 }\n}", "a", "null", "{\n  \"a\": null\n}" )]
@@ -245,6 +288,16 @@ public class JsonTests
         // The value of "b" is not an array.
         using var editor = new SourceCodeEditor( TestHelper.Monitor, code, new JsonAnalyzer() );
         editor.AddJsonArrayItem( "b", "1" ).ShouldBeFalse();
+    }
+
+    [TestCase( "1 // last line" )]
+    [TestCase( "{ \"a\": 1 } // last line" )]
+    [TestCase( "// first line\n{ \"a\": 1 } /* last */" )]
+    public void a_comment_can_end_the_text( string text )
+    {
+        var r = new JsonAnalyzer().Parse( text.AsMemory() );
+        r.Success.ShouldBeTrue();
+        r.SourceCode.ToString().ShouldBe( text );
     }
 
     [TestCase( "{ \"a\" 1 }" )]

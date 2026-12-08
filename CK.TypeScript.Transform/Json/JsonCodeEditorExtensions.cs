@@ -32,11 +32,17 @@ public static class JsonCodeEditorExtensions
     /// indentation).
     /// </param>
     /// <param name="comparison">The property name comparison.</param>
+    /// <param name="withLeadingComments">
+    /// True when <paramref name="jsonValue"/> starts with the comments of the property (see
+    /// <see cref="JsonSourceCodeExtensions.GetJsonValueText(SourceCode, JsonPropertySpan, bool)"/>): they replace the
+    /// comments on the lines above the property (no comment removes them). The blank lines before the property are kept.
+    /// </param>
     /// <returns>True on success, false on error.</returns>
     public static bool SetJsonValue( this SourceCodeEditor editor,
                                      IReadOnlyList<string> path,
                                      string jsonValue,
-                                     StringComparison comparison = StringComparison.Ordinal )
+                                     StringComparison comparison = StringComparison.Ordinal,
+                                     bool withLeadingComments = false )
     {
         if( !CheckEditor( editor ) ) return false;
         var p = FindProperty( editor, path, comparison );
@@ -46,12 +52,14 @@ public static class JsonCodeEditorExtensions
         var value = ParseValue( editor.Monitor, layout.Indent( jsonValue, layout.LineIndentation( p.NameIndex ) ) );
         if( value == null ) return false;
         var v = p.ValueSpan;
+        Token? name = withLeadingComments ? WithComments( tokens[p.NameIndex], value[0].LeadingTrivias ) : null;
         value[0] = With( value[0], leading: tokens[v.Beg].LeadingTrivias );
         value[^1] = With( value[^1], trailing: tokens[v.End - 1].TrailingTrivias );
         // The span bookkeeping of the editor handles 1:1 replacements, whole span removals and insertions: a replacement
         // that changes the token count is done as a removal then an insertion (the code is reparsed after).
         using( var e = editor.OpenGlobalEditor() )
         {
+            if( name != null ) e.Replace( p.NameIndex, name );
             if( value.Count == v.Length )
             {
                 e.Replace( v.Beg, value.ToArray() );
@@ -65,12 +73,40 @@ public static class JsonCodeEditorExtensions
         return editor.Reparse();
     }
 
-    /// <inheritdoc cref="SetJsonValue(SourceCodeEditor, IReadOnlyList{string}, string, StringComparison)"/>
+    /// <inheritdoc cref="SetJsonValue(SourceCodeEditor, IReadOnlyList{string}, string, StringComparison, bool)"/>
     public static bool SetJsonValue( this SourceCodeEditor editor,
                                      string path,
                                      string jsonValue,
-                                     StringComparison comparison = StringComparison.Ordinal )
-        => SetJsonValue( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), jsonValue, comparison );
+                                     StringComparison comparison = StringComparison.Ordinal,
+                                     bool withLeadingComments = false )
+        => SetJsonValue( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), jsonValue, comparison, withLeadingComments );
+
+    // The name of a property with new comments above it (the comment trivias of newComments, if any): its old comments
+    // are replaced. Its blank lines before them are kept, its indentation is the one of the name (or of its old comments
+    // when the name followed them on their line).
+    static Token WithComments( Token name, ImmutableArray<Trivia> newComments )
+    {
+        var leading = name.LeadingTrivias;
+        var (first, last) = JsonSourceCodeExtensions.GetCommentRange( leading );
+        string before = Concat( leading, 0, first < 0 ? leading.Length : first );
+        string after = first < 0 ? before : Concat( leading, last + 1, leading.Length );
+        string indentation = after.Contains( '\n' ) ? AfterLastNewLine( after ) : AfterLastNewLine( before );
+        var b = ImmutableArray.CreateBuilder<Trivia>();
+        var whitespace = before.Substring( 0, before.LastIndexOf( '\n' ) + 1 ) + indentation;
+        if( whitespace.Length > 0 ) b.Add( new Trivia( TokenType.Whitespace, whitespace ) );
+        var (newFirst, _) = JsonSourceCodeExtensions.GetCommentRange( newComments );
+        if( newFirst >= 0 ) b.AddRange( newComments.Skip( newFirst ) );
+        return With( name, leading: b.ToImmutable() );
+
+        static string Concat( ImmutableArray<Trivia> trivias, int beg, int end )
+        {
+            var s = new StringBuilder();
+            for( int i = beg; i < end; ++i ) s.Append( trivias[i].Content );
+            return s.ToString();
+        }
+
+        static string AfterLastNewLine( string s ) => s.Substring( s.LastIndexOf( '\n' ) + 1 );
+    }
 
     /// <summary>
     /// Adds a property at the end of an object, or after one of its properties (an error if it already exists). It is
@@ -575,7 +611,7 @@ public static class JsonCodeEditorExtensions
     }
 
     // The layout of the edited code: its new line, its indentation unit, the indentation of a line.
-    readonly struct Layout
+    internal readonly struct Layout
     {
         readonly IReadOnlyList<Token> _tokens;
         public readonly string NewLine;
@@ -625,10 +661,15 @@ public static class JsonCodeEditorExtensions
             return s.Substring( 0, i );
         }
 
+        // The lines after the first one are indented (the empty lines stay empty).
         public string Indent( string jsonValue, string indentation )
         {
-            var v = jsonValue.Replace( "\r\n", "\n" ).Trim();
-            return v.Replace( "\n", NewLine + indentation );
+            var lines = jsonValue.Replace( "\r\n", "\n" ).Trim().Split( '\n' );
+            for( int i = 1; i < lines.Length; ++i )
+            {
+                if( lines[i].Length > 0 ) lines[i] = indentation + lines[i];
+            }
+            return string.Join( NewLine, lines );
         }
 
         public ImmutableArray<Trivia> EnsureEndsWithNewLine( ImmutableArray<Trivia> trivias )

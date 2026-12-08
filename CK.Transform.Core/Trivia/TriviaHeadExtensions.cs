@@ -21,7 +21,7 @@ public static class TriviaHeadExtensions
         if( c.Head.StartsWith( "//" ) )
         {
             int iS = c.Head.IndexOf( '\n' ) + 1;
-            c.Accept( TokenTypeExtensions.GetTriviaLineCommentType( 2 ), iS == 0 ? 2 : iS );
+            c.Accept( TokenTypeExtensions.GetTriviaLineCommentType( 2 ), iS == 0 ? c.Head.Length : iS );
         }
     }
 
@@ -34,7 +34,7 @@ public static class TriviaHeadExtensions
         if( c.Head.StartsWith( "--" ) )
         {
             int iS = c.Head.IndexOf( '\n' ) + 1;
-            c.Accept( TokenTypeExtensions.GetTriviaLineCommentType( 2 ), iS == 0 ? 2 : iS );
+            c.Accept( TokenTypeExtensions.GetTriviaLineCommentType( 2 ), iS == 0 ? c.Head.Length : iS );
         }
     }
 
