@@ -81,6 +81,55 @@ public static class JsonCodeEditorExtensions
                                      bool withLeadingComments = false )
         => SetJsonValue( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), jsonValue, comparison, withLeadingComments );
 
+    /// <summary>
+    /// Sets the comment on the lines above an existing property (an object or any value): each line of the comment is
+    /// written as a line comment (<c>// line</c>, an empty line is <c>//</c>), at the indentation of the property. The
+    /// comments above the property are replaced; null or white space removes them. The blank lines before the property
+    /// and its value are kept.
+    /// </summary>
+    /// <param name="editor">This editor.</param>
+    /// <param name="path">The path of the property.</param>
+    /// <param name="comment">The text of the comment (its lines, without the comment markers), or null.</param>
+    /// <param name="comparison">The property name comparison.</param>
+    /// <returns>True on success, false on error.</returns>
+    public static bool SetJsonComment( this SourceCodeEditor editor,
+                                       IReadOnlyList<string> path,
+                                       string? comment,
+                                       StringComparison comparison = StringComparison.Ordinal )
+    {
+        if( !CheckEditor( editor ) ) return false;
+        var p = FindProperty( editor, path, comparison );
+        if( p == null ) return false;
+        var layout = new Layout( editor.Code );
+        // The comment lines above a placeholder value: parsed as the leading trivias of the value, they are indented and
+        // written with the newline of the code like the comments of SetJsonValue's withLeadingComments.
+        var text = new StringBuilder();
+        if( !string.IsNullOrWhiteSpace( comment ) )
+        {
+            foreach( var line in comment.ReplaceLineEndings( "\n" ).Trim( '\n' ).Split( '\n' ) )
+            {
+                var l = line.TrimEnd();
+                text.Append( l.Length == 0 ? "//" : "// " + l ).Append( '\n' );
+            }
+        }
+        text.Append( "null" );
+        var placeholder = ParseValue( editor.Monitor, layout.Indent( text.ToString(), layout.LineIndentation( p.NameIndex ) ) );
+        if( placeholder == null ) return false;
+        var name = WithComments( editor.Code.Tokens[p.NameIndex], placeholder[0].LeadingTrivias );
+        using( var e = editor.OpenGlobalEditor() )
+        {
+            e.Replace( p.NameIndex, name );
+        }
+        return editor.Reparse();
+    }
+
+    /// <inheritdoc cref="SetJsonComment(SourceCodeEditor, IReadOnlyList{string}, string?, StringComparison)"/>
+    public static bool SetJsonComment( this SourceCodeEditor editor,
+                                       string path,
+                                       string? comment,
+                                       StringComparison comparison = StringComparison.Ordinal )
+        => SetJsonComment( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), comment, comparison );
+
     // The name of a property with new comments above it (the comment trivias of newComments, if any): its old comments
     // are replaced. Its blank lines before them are kept, its indentation is the one of the name (or of its old comments
     // when the name followed them on their line).

@@ -197,6 +197,28 @@ public class JsonTests
         Edit( text, e => e.SetJsonValue( "a", value, withLeadingComments: true ) ).ShouldBe( expected );
     }
 
+    // The comment replaces the comments above the property (any value, an object included); null removes them; the blank
+    // lines before the property and the value are kept; an empty line is "//"; the newline of the code is used.
+    [TestCase( "{\n  \"a\": 1\n}", "new", "{\n  // new\n  \"a\": 1\n}" )]
+    [TestCase( "{\n  // old\n  /* older */\n  \"a\": 1\n}", "new\n\nmore", "{\n  // new\n  //\n  // more\n  \"a\": 1\n}" )]
+    [TestCase( "{\n  // old\n  \"a\": 1\n}", null, "{\n  \"a\": 1\n}" )]
+    [TestCase( "{\n  // old\n  \"a\": 1\n}", "  \n ", "{\n  \"a\": 1\n}" )]
+    [TestCase( "{\n  \"x\": 0,\n\n  // old\n  \"a\": { \"b\": 2 } // t\n}", "new  ", "{\n  \"x\": 0,\n\n  // new\n  \"a\": { \"b\": 2 } // t\n}" )]
+    [TestCase( "{\r\n  \"x\": {\r\n    \"a\": 1\r\n  }\r\n}", "one\r\ntwo", "{\r\n  \"x\": {\r\n    // one\r\n    // two\r\n    \"a\": 1\r\n  }\r\n}" )]
+    public void SetJsonComment_replaces_the_comments_above_a_property( string text, string? comment, string expected )
+    {
+        var path = text.Contains( "\"x\": {" ) ? "x:a" : "a";
+        Edit( text, e => e.SetJsonComment( path, comment ) ).ShouldBe( expected );
+    }
+
+    [Test]
+    public void SetJsonComment_on_a_missing_property_fails()
+    {
+        var analyzer = new JsonAnalyzer();
+        using var editor = new SourceCodeEditor( TestHelper.Monitor, analyzer.ParseOrThrow( "{ \"a\": 1 }" ), analyzer );
+        editor.SetJsonComment( "b", "c" ).ShouldBeFalse();
+    }
+
     [Test]
     public void GetJsonValueText_then_SetJsonValue_with_the_leading_comments_is_a_round_trip()
     {
