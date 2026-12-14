@@ -91,29 +91,37 @@ public static class JsonCodeEditorExtensions
     /// <param name="path">The path of the property.</param>
     /// <param name="comment">The text of the comment (its lines, without the comment markers), or null.</param>
     /// <param name="comparison">The property name comparison.</param>
+    /// <param name="maxWidth">
+    /// When positive, a line of the comment that would be longer (its indentation and <c>// </c> included) is wrapped at
+    /// its spaces (a word longer than the width stays on its own line). The line breaks of the comment are kept.
+    /// </param>
     /// <returns>True on success, false on error.</returns>
     public static bool SetJsonComment( this SourceCodeEditor editor,
                                        IReadOnlyList<string> path,
                                        string? comment,
-                                       StringComparison comparison = StringComparison.Ordinal )
+                                       StringComparison comparison = StringComparison.Ordinal,
+                                       int maxWidth = 0 )
     {
         if( !CheckEditor( editor ) ) return false;
         var p = FindProperty( editor, path, comparison );
         if( p == null ) return false;
         var layout = new Layout( editor.Code );
+        var indentation = layout.LineIndentation( p.NameIndex );
         // The comment lines above a placeholder value: parsed as the leading trivias of the value, they are indented and
         // written with the newline of the code like the comments of SetJsonValue's withLeadingComments.
         var text = new StringBuilder();
         if( !string.IsNullOrWhiteSpace( comment ) )
         {
+            int width = maxWidth > 0 ? maxWidth - indentation.Length - 3 : int.MaxValue;
             foreach( var line in comment.ReplaceLineEndings( "\n" ).Trim( '\n' ).Split( '\n' ) )
             {
                 var l = line.TrimEnd();
-                text.Append( l.Length == 0 ? "//" : "// " + l ).Append( '\n' );
+                if( l.Length == 0 ) text.Append( "//\n" );
+                else foreach( var w in Wrap( l, width ) ) text.Append( "// " ).Append( w ).Append( '\n' );
             }
         }
         text.Append( "null" );
-        var placeholder = ParseValue( editor.Monitor, layout.Indent( text.ToString(), layout.LineIndentation( p.NameIndex ) ) );
+        var placeholder = ParseValue( editor.Monitor, layout.Indent( text.ToString(), indentation ) );
         if( placeholder == null ) return false;
         var name = WithComments( editor.Code.Tokens[p.NameIndex], placeholder[0].LeadingTrivias );
         using( var e = editor.OpenGlobalEditor() )
@@ -121,14 +129,29 @@ public static class JsonCodeEditorExtensions
             e.Replace( p.NameIndex, name );
         }
         return editor.Reparse();
+
+        // The lines of a line: broken at its spaces before the width (its leading spaces are kept on the first one).
+        static IEnumerable<string> Wrap( string line, int width )
+        {
+            while( line.Length > width )
+            {
+                int cut = line.LastIndexOf( ' ', Math.Min( width, line.Length - 1 ) );
+                if( cut <= 0 || line.AsSpan( 0, cut ).IsWhiteSpace() ) cut = line.IndexOf( ' ', width );
+                if( cut < 0 ) break;
+                yield return line.Substring( 0, cut ).TrimEnd();
+                line = line.Substring( cut + 1 ).TrimStart();
+            }
+            yield return line;
+        }
     }
 
-    /// <inheritdoc cref="SetJsonComment(SourceCodeEditor, IReadOnlyList{string}, string?, StringComparison)"/>
+    /// <inheritdoc cref="SetJsonComment(SourceCodeEditor, IReadOnlyList{string}, string?, StringComparison, int)"/>
     public static bool SetJsonComment( this SourceCodeEditor editor,
                                        string path,
                                        string? comment,
-                                       StringComparison comparison = StringComparison.Ordinal )
-        => SetJsonComment( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), comment, comparison );
+                                       StringComparison comparison = StringComparison.Ordinal,
+                                       int maxWidth = 0 )
+        => SetJsonComment( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), comment, comparison, maxWidth );
 
     // The name of a property with new comments above it (the comment trivias of newComments, if any): its old comments
     // are replaced. Its blank lines before them are kept, its indentation is the one of the name (or of its old comments

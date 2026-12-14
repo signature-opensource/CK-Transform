@@ -211,6 +211,16 @@ public class JsonTests
         Edit( text, e => e.SetJsonComment( path, comment ) ).ShouldBe( expected );
     }
 
+    // The width includes the indentation and "// ": "  // " is 5 characters, the lines have at most 15 characters.
+    [TestCase( "aaa bbb ccc ddd eee", "{\n  // aaa bbb\n  // ccc ddd\n  // eee\n  \"a\": 1\n}" )]
+    [TestCase( "aaa bbb\n\nccc", "{\n  // aaa bbb\n  //\n  // ccc\n  \"a\": 1\n}" )]
+    [TestCase( "aaaaaaaaaaaaaaa bbb", "{\n  // aaaaaaaaaaaaaaa\n  // bbb\n  \"a\": 1\n}" )]
+    [TestCase( "aaaaaaaaaa", "{\n  // aaaaaaaaaa\n  \"a\": 1\n}" )]
+    public void SetJsonComment_wraps_the_lines_at_a_width( string comment, string expected )
+    {
+        Edit( "{\n  \"a\": 1\n}", e => e.SetJsonComment( "a", comment, maxWidth: 15 ) ).ShouldBe( expected );
+    }
+
     [Test]
     public void SetJsonComment_on_a_missing_property_fails()
     {
