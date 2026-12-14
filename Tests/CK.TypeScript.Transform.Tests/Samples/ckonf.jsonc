@@ -1,5 +1,5 @@
 {
-  // The central configuration of the solution: its five parties and their links. The ckonf.json of each builder is
+  // The central configuration of the solution: its five parties and their links. The ckonf.jsonc of each builder is
   // generated from its entry below when the builder runs (then the appsettings.json of its host, from its App, without the
   // compile time keys; the keys of its party go in the "CK-AppIdentity" section): edit this file, not the projections.
 

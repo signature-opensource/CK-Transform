@@ -73,5 +73,5 @@ property (its empty lines stay empty). The line endings are the ones of the docu
 none); the indentation unit is read from the document (two spaces when it has no nested property on its own line).
 
 The tests are in [JsonTests](../../Tests/CK.TypeScript.Transform.Tests/JsonTests.cs): they edit a commented
-configuration file ([Samples/ckonf.json](../../Tests/CK.TypeScript.Transform.Tests/Samples/ckonf.json)) and compare
+configuration file ([Samples/ckonf.jsonc](../../Tests/CK.TypeScript.Transform.Tests/Samples/ckonf.jsonc)) and compare
 the result with the original text, byte for byte.
