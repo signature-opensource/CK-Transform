@@ -85,7 +85,8 @@ public static class JsonCodeEditorExtensions
     /// Sets the comment on the lines above an existing property (an object or any value): each line of the comment is
     /// written as a line comment (<c>// line</c>, an empty line is <c>//</c>), at the indentation of the property. The
     /// comments above the property are replaced; null or white space removes them. The blank lines before the property
-    /// and its value are kept.
+    /// and its value are kept. A property that follows a token on its line (in an inline object) starts a new line with
+    /// its comment, one indentation unit deeper than the line.
     /// </summary>
     /// <param name="editor">This editor.</param>
     /// <param name="path">The path of the property.</param>
@@ -106,7 +107,8 @@ public static class JsonCodeEditorExtensions
         var p = FindProperty( editor, path, comparison );
         if( p == null ) return false;
         var layout = new Layout( editor.Code );
-        var indentation = layout.LineIndentation( p.NameIndex );
+        bool lineStart = layout.IsLineStart( p.NameIndex );
+        var indentation = lineStart ? layout.LineIndentation( p.NameIndex ) : layout.LineIndentation( p.NameIndex ) + layout.IndentUnit;
         // The comment lines above a placeholder value: parsed as the leading trivias of the value, they are indented and
         // written with the newline of the code like the comments of SetJsonValue's withLeadingComments.
         var text = new StringBuilder();
@@ -124,8 +126,26 @@ public static class JsonCodeEditorExtensions
         var placeholder = ParseValue( editor.Monitor, layout.Indent( text.ToString(), indentation ) );
         if( placeholder == null ) return false;
         var name = WithComments( editor.Code.Tokens[p.NameIndex], placeholder[0].LeadingTrivias );
+        var (first, _) = JsonSourceCodeExtensions.GetCommentRange( placeholder[0].LeadingTrivias );
+        if( !lineStart && first >= 0 )
+        {
+            // On its own line: the property can't follow a line comment on the line of the previous token.
+            var leading = ImmutableArray.CreateBuilder<Trivia>();
+            leading.Add( new Trivia( TokenType.Whitespace, layout.NewLine + indentation ) );
+            leading.AddRange( placeholder[0].LeadingTrivias.Skip( first ) );
+            name = With( name, leading: leading.ToImmutable() );
+        }
         using( var e = editor.OpenGlobalEditor() )
         {
+            if( !lineStart && first >= 0 )
+            {
+                // The line of the previous token doesn't end with its whitespace.
+                var previous = editor.Code.Tokens[p.NameIndex - 1];
+                var trailing = previous.TrailingTrivias;
+                int keep = trailing.Length;
+                while( keep > 0 && trailing[keep - 1].TokenType == TokenType.Whitespace ) --keep;
+                if( keep < trailing.Length ) e.Replace( p.NameIndex - 1, With( previous, trailing: trailing.RemoveRange( keep, trailing.Length - keep ) ) );
+            }
             e.Replace( p.NameIndex, name );
         }
         return editor.Reparse();

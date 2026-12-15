@@ -205,6 +205,10 @@ public class JsonTests
     [TestCase( "{\n  // old\n  \"a\": 1\n}", "  \n ", "{\n  \"a\": 1\n}" )]
     [TestCase( "{\n  \"x\": 0,\n\n  // old\n  \"a\": { \"b\": 2 } // t\n}", "new  ", "{\n  \"x\": 0,\n\n  // new\n  \"a\": { \"b\": 2 } // t\n}" )]
     [TestCase( "{\r\n  \"x\": {\r\n    \"a\": 1\r\n  }\r\n}", "one\r\ntwo", "{\r\n  \"x\": {\r\n    // one\r\n    // two\r\n    \"a\": 1\r\n  }\r\n}" )]
+    // A property that follows a token on its line (an inline object): the comment and the property start a new line, one
+    // indentation unit deeper than the line.
+    [TestCase( "{\n  \"x\": { \"a\": 1 }\n}", "new", "{\n  \"x\": {\n    // new\n    \"a\": 1 }\n}" )]
+    [TestCase( "{\n  \"x\": { \"a\": 1 }\n}", null, "{\n  \"x\": { \"a\": 1 }\n}" )]
     public void SetJsonComment_replaces_the_comments_above_a_property( string text, string? comment, string expected )
     {
         var path = text.Contains( "\"x\": {" ) ? "x:a" : "a";
