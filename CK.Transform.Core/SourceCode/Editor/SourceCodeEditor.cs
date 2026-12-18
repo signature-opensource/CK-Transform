@@ -164,6 +164,7 @@ public sealed partial class SourceCodeEditor : IDisposable
                     monitor.Trace( $"Changing language from '{_language.LanguageName}' to '{newLanguage.LanguageName}'." );
                 }
                 _language = newLanguage;
+                _analyzer = newLanguage.TargetLanguageAnalyzer;
             }
             Throw.DebugAssert( _analyzer != null );
             string text = _code.ToString();
