@@ -34,10 +34,10 @@ public sealed partial class SourceCodeEditor
             return this;
         }
 
-        internal IScopedCodeEditor OpenScoped( bool allowEmpty )
+        internal IScopedCodeEditor OpenScoped( IActivityMonitor monitor, bool allowEmpty )
         {
             Throw.CheckState( OpenState is OpenEditorState.None );
-            var matches = _currentFilter.Setup( allowEmpty );
+            var matches = _currentFilter.Setup( monitor, allowEmpty );
             _filteredTokens.Reset( matches ?? [], _e._tokens );
             _openState = OpenEditorState.Scoped;
             return this;
@@ -61,10 +61,6 @@ public sealed partial class SourceCodeEditor
 
         public void Dispose()
         {
-            if( !_e._hasError )
-            {
-                // Reparse what must be reparsed.
-            }
             _openState = OpenEditorState.None;
         }
 

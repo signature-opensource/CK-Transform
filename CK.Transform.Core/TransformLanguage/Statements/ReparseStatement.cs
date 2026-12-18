@@ -27,7 +27,7 @@ public sealed class ReparseStatement : TransformStatement
     {
         if( editor.NeedReparse )
         {
-            editor.Reparse();
+            editor.Reparse( monitor );
         }
     }
 }

@@ -119,15 +119,15 @@ public class XmlParsingTests
         a.IsCurrent.ShouldBeTrue();
         // Reading the spans again doesn't build them again.
         code.GetXmlRootElement().ShouldBeSameAs( a );
-        using( var editor = new SourceCodeEditor( TestHelper.Monitor, code ) )
+        using( var editor = new SourceCodeEditor( code ) )
         {
-            editor.SetXmlAttribute( b, "x", "1" ).ShouldBeTrue();
+            editor.SetXmlAttribute( TestHelper.Monitor, b, "x", "1" ).ShouldBeTrue();
             code.Version.ShouldBeGreaterThan( version );
             a.IsCurrent.ShouldBeFalse();
             b.IsCurrent.ShouldBeFalse();
             a.IsDetached.ShouldBeTrue();
             Should.Throw<InvalidOperationException>( () => b.Name );
-            Should.Throw<ArgumentException>( () => editor.SetXmlAttribute( b, "y", "2" ) );
+            Should.Throw<ArgumentException>( () => editor.SetXmlAttribute( TestHelper.Monitor, b, "y", "2" ) );
             Should.Throw<InvalidOperationException>( () => editor.AddSourceSpan( new XmlElementSpanFake() ) );
             var newB = code.GetXmlRootElement()!.Elements.Single();
             newB.GetAttribute( "x" ).ShouldBe( "1" );

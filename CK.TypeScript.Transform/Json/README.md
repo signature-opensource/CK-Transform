@@ -42,16 +42,16 @@ this way, and the user edits both.
 ## Editing
 
 [`JsonCodeEditorExtensions`](JsonCodeEditorExtensions.cs) edits through a `SourceCodeEditor` bound to the `JsonAnalyzer`
-(or to the `JsonLanguage`): the code is reparsed after each edit. On failure (a missing path, an existing property, an
-invalid value), an error is logged in the editor's monitor and the method returns false.
+(or to the `JsonLanguage`): the code is reparsed after each edit. Each method takes the monitor after the editor. On
+failure (a missing path, an existing property, an invalid value), an error is logged in it and the method returns false.
 
 ```csharp
 var analyzer = new JsonAnalyzer();
 var code = analyzer.ParseOrThrow( text );
-using var editor = new SourceCodeEditor( monitor, code, analyzer );
-editor.SetJsonValue( "App:Local:AuthCenter:Passkey:RpId", "\"example.com\"" );
-editor.AddJsonProperty( "App:Local:AuthCenter", "PasswordLost", "true" );
-editor.RemoveJsonProperty( "App:Local:AuthCenter:SessionLifetime" );
+using var editor = new SourceCodeEditor( code, analyzer );
+editor.SetJsonValue( monitor, "App:Local:AuthCenter:Passkey:RpId", "\"example.com\"" );
+editor.AddJsonProperty( monitor, "App:Local:AuthCenter", "PasswordLost", "true" );
+editor.RemoveJsonProperty( monitor, "App:Local:AuthCenter:SessionLifetime" );
 string result = editor.Code.ToString();
 ```
 

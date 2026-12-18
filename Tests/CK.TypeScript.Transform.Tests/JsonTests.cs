@@ -21,7 +21,7 @@ public class JsonTests
     {
         var analyzer = new JsonAnalyzer();
         var code = analyzer.ParseOrThrow( text );
-        using var editor = new SourceCodeEditor( TestHelper.Monitor, code, analyzer );
+        using var editor = new SourceCodeEditor( code, analyzer );
         edit( editor ).ShouldBeTrue();
         var result = editor.Code.ToString();
         // The result is valid JSON(C).
@@ -47,7 +47,7 @@ public class JsonTests
     public void SetJsonValue_on_the_sample()
     {
         var text = ReadSample();
-        var result = Edit( text, e => e.SetJsonValue( AuthCenter + ":Passkey:RpId", "\"example.com\"" ) );
+        var result = Edit( text, e => e.SetJsonValue( TestHelper.Monitor, AuthCenter + ":Passkey:RpId", "\"example.com\"" ) );
         result.ShouldBe( text.Replace( "\"RpId\": \"localhost\"", "\"RpId\": \"example.com\"" ) );
     }
 
@@ -55,7 +55,7 @@ public class JsonTests
     public void AddJsonProperty_after_a_commented_object_on_the_sample()
     {
         var text = ReadSample();
-        var result = Edit( text, e => e.AddJsonProperty( AuthCenter, "PasswordLost", "true" ) );
+        var result = Edit( text, e => e.AddJsonProperty( TestHelper.Monitor, AuthCenter, "PasswordLost", "true" ) );
         var before = "\r\n            }\r\n            // The approval page";
         var after = "\r\n            },\r\n            \"PasswordLost\": true\r\n            // The approval page";
         text.IndexOf( before ).ShouldBeGreaterThan( 0 );
@@ -66,7 +66,7 @@ public class JsonTests
     public void AddJsonProperty_with_a_multi_line_value_on_the_sample()
     {
         var text = ReadSample();
-        var result = Edit( text, e => e.AddJsonProperty( AuthCenter + ":Oidc", "Google", """
+        var result = Edit( text, e => e.AddJsonProperty( TestHelper.Monitor, AuthCenter + ":Oidc", "Google", """
                                                                                 {
                                                                                   "Authority": "https://accounts.google.com",
                                                                                   "Scopes": [ "openid" ]
@@ -87,7 +87,7 @@ public class JsonTests
     public void RemoveJsonProperty_last_one_on_the_sample()
     {
         var text = ReadSample();
-        var result = Edit( text, e => e.RemoveJsonProperty( AuthCenter + ":Passkey" ) );
+        var result = Edit( text, e => e.RemoveJsonProperty( TestHelper.Monitor, AuthCenter + ":Passkey" ) );
         int start = text.IndexOf( "},\r\n            \"Passkey\": {" );
         int end = text.IndexOf( "            // The approval page" );
         start.ShouldBeGreaterThan( 0 );
@@ -98,8 +98,8 @@ public class JsonTests
     public void RemoveJsonProperty_then_AddJsonProperty_on_the_sample()
     {
         var text = ReadSample();
-        var result = Edit( text, e => e.RemoveJsonProperty( AuthCenter + ":SessionLifetime" )
-                                      && e.AddJsonProperty( AuthCenter + ":Passkey", "Timeout", "\"00:05:00\"" ) );
+        var result = Edit( text, e => e.RemoveJsonProperty( TestHelper.Monitor, AuthCenter + ":SessionLifetime" )
+                                      && e.AddJsonProperty( TestHelper.Monitor, AuthCenter + ":Passkey", "Timeout", "\"00:05:00\"" ) );
         var expected = text.Replace( "            \"SessionLifetime\": \"1.00:00:00\",\r\n", "" )
                            .Replace( "\"RpName\": \"CK Sample\"\r\n", "\"RpName\": \"CK Sample\",\r\n              \"Timeout\": \"00:05:00\"\r\n" );
         result.ShouldBe( expected );
@@ -111,7 +111,7 @@ public class JsonTests
     [TestCase( "{\n\t\"x\": 0,\n\t\"a\": 1\n}", "{\n\t\"x\": 0,\n\t\"a\": 1,\n\t\"b\": 2\n}" )]
     public void AddJsonProperty_layout( string text, string expected )
     {
-        Edit( text, e => e.AddJsonProperty( "", "b", "2" ) ).ShouldBe( expected );
+        Edit( text, e => e.AddJsonProperty( TestHelper.Monitor, "", "b", "2" ) ).ShouldBe( expected );
     }
 
     [TestCase( "{\n  \"a\": 1,\n  \"c\": 3\n}", "{\n  \"a\": 1,\n  \"b\": 2,\n  \"c\": 3\n}" )]
@@ -121,7 +121,7 @@ public class JsonTests
     [TestCase( "{\n  \"a\": { \"x\": 0 },\n  \"c\": 3\n}", "{\n  \"a\": { \"x\": 0 },\n  \"b\": 2,\n  \"c\": 3\n}" )]
     public void AddJsonProperty_after_a_property( string text, string expected )
     {
-        Edit( text, e => e.AddJsonProperty( "", "b", "2", after: "a" ) ).ShouldBe( expected );
+        Edit( text, e => e.AddJsonProperty( TestHelper.Monitor, "", "b", "2", after: "a" ) ).ShouldBe( expected );
     }
 
     [Test]
@@ -130,9 +130,9 @@ public class JsonTests
         var analyzer = new JsonAnalyzer();
         var code = analyzer.ParseOrThrow( "{ \"a\": 1 }" );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
-        using( var editor = new SourceCodeEditor( TestHelper.Monitor, code, analyzer ) )
+        using( var editor = new SourceCodeEditor( code, analyzer ) )
         {
-            editor.AddJsonProperty( "", "b", "2", after: "z" ).ShouldBeFalse();
+            editor.AddJsonProperty( TestHelper.Monitor, "", "b", "2", after: "z" ).ShouldBeFalse();
             texts.ShouldContain( "The JSON object '' has no property 'z'." );
         }
         code.ToString().ShouldBe( "{ \"a\": 1 }" );
@@ -142,23 +142,23 @@ public class JsonTests
     public void EnsureJsonValue_after_a_property()
     {
         var text = "{\n  \"Domain\": \"A/B\",\n  \"AppContexts\": {}\n}";
-        var added = Edit( text, e => e.EnsureJsonValue( "GlobalDomainPrefix", "\"A\"", after: "Domain" ) );
+        var added = Edit( text, e => e.EnsureJsonValue( TestHelper.Monitor, "GlobalDomainPrefix", "\"A\"", after: "Domain" ) );
         added.ShouldBe( "{\n  \"Domain\": \"A/B\",\n  \"GlobalDomainPrefix\": \"A\",\n  \"AppContexts\": {}\n}" );
         // An existing property keeps its place.
-        Edit( added, e => e.EnsureJsonValue( "GlobalDomainPrefix", "\"A/B\"", after: "AppContexts" ) )
+        Edit( added, e => e.EnsureJsonValue( TestHelper.Monitor, "GlobalDomainPrefix", "\"A/B\"", after: "AppContexts" ) )
             .ShouldBe( "{\n  \"Domain\": \"A/B\",\n  \"GlobalDomainPrefix\": \"A/B\",\n  \"AppContexts\": {}\n}" );
     }
 
     [Test]
     public void AddJsonProperty_in_an_empty_object_without_new_line_uses_the_environment_one()
     {
-        Edit( "{}", e => e.AddJsonProperty( "", "b", "2" ) ).ShouldBe( $"{{{Environment.NewLine}  \"b\": 2{Environment.NewLine}}}" );
+        Edit( "{}", e => e.AddJsonProperty( TestHelper.Monitor, "", "b", "2" ) ).ShouldBe( $"{{{Environment.NewLine}  \"b\": 2{Environment.NewLine}}}" );
     }
 
     [Test]
     public void AddJsonProperty_in_an_empty_nested_object()
     {
-        Edit( "{\n    \"x\": {}\n}", e => e.AddJsonProperty( "x", "a", "{\n    \"b\": true\n}" ) )
+        Edit( "{\n    \"x\": {}\n}", e => e.AddJsonProperty( TestHelper.Monitor, "x", "a", "{\n    \"b\": true\n}" ) )
             .ShouldBe( "{\n    \"x\": {\n        \"a\": {\n            \"b\": true\n        }\n    }\n}" );
     }
 
@@ -170,7 +170,7 @@ public class JsonTests
     [TestCase( "{\n  \"a\": 1,\n  \"b\": 2,\n}", "b", "{\n  \"a\": 1,\n}" )]
     public void RemoveJsonProperty_layout( string text, string path, string expected )
     {
-        Edit( text, e => e.RemoveJsonProperty( path ) ).ShouldBe( expected );
+        Edit( text, e => e.RemoveJsonProperty( TestHelper.Monitor, path ) ).ShouldBe( expected );
     }
 
     [TestCase( "{\n  \"x\": {\n    // about a\n    //  more\n    \"a\": {\n      \"b\": 1 // b\n    }\n  }\n}", "// about a\n//  more\n{\n  \"b\": 1 // b\n}" )]
@@ -194,7 +194,7 @@ public class JsonTests
     [TestCase( "{\r\n  // old\r\n  \"a\": 1\r\n}", "// new\n2", "{\r\n  // new\r\n  \"a\": 2\r\n}" )]
     public void SetJsonValue_with_the_leading_comments( string text, string value, string expected )
     {
-        Edit( text, e => e.SetJsonValue( "a", value, withLeadingComments: true ) ).ShouldBe( expected );
+        Edit( text, e => e.SetJsonValue( TestHelper.Monitor, "a", value, withLeadingComments: true ) ).ShouldBe( expected );
     }
 
     // The comment replaces the comments above the property (any value, an object included); null removes them; the blank
@@ -212,7 +212,7 @@ public class JsonTests
     public void SetJsonComment_replaces_the_comments_above_a_property( string text, string? comment, string expected )
     {
         var path = text.Contains( "\"x\": {" ) ? "x:a" : "a";
-        Edit( text, e => e.SetJsonComment( path, comment ) ).ShouldBe( expected );
+        Edit( text, e => e.SetJsonComment( TestHelper.Monitor, path, comment ) ).ShouldBe( expected );
     }
 
     // The width includes the indentation and "// ": "  // " is 5 characters, the lines have at most 15 characters.
@@ -222,15 +222,15 @@ public class JsonTests
     [TestCase( "aaaaaaaaaa", "{\n  // aaaaaaaaaa\n  \"a\": 1\n}" )]
     public void SetJsonComment_wraps_the_lines_at_a_width( string comment, string expected )
     {
-        Edit( "{\n  \"a\": 1\n}", e => e.SetJsonComment( "a", comment, maxWidth: 15 ) ).ShouldBe( expected );
+        Edit( "{\n  \"a\": 1\n}", e => e.SetJsonComment( TestHelper.Monitor, "a", comment, maxWidth: 15 ) ).ShouldBe( expected );
     }
 
     [Test]
     public void SetJsonComment_on_a_missing_property_fails()
     {
         var analyzer = new JsonAnalyzer();
-        using var editor = new SourceCodeEditor( TestHelper.Monitor, analyzer.ParseOrThrow( "{ \"a\": 1 }" ), analyzer );
-        editor.SetJsonComment( "b", "c" ).ShouldBeFalse();
+        using var editor = new SourceCodeEditor( analyzer.ParseOrThrow( "{ \"a\": 1 }" ), analyzer );
+        editor.SetJsonComment( TestHelper.Monitor, "b", "c" ).ShouldBeFalse();
     }
 
     [Test]
@@ -246,7 +246,7 @@ public class JsonTests
             // The properties of the objects in arrays have no path.
             if( code.FindJsonProperty( path )?.NameIndex != p.NameIndex ) continue;
             var valueText = code.GetJsonValueText( p, withLeadingComments: true );
-            Edit( text, e => e.SetJsonValue( path, valueText, withLeadingComments: true ) ).ShouldBe( text, string.Join( ':', path ) );
+            Edit( text, e => e.SetJsonValue( TestHelper.Monitor, path, valueText, withLeadingComments: true ) ).ShouldBe( text, string.Join( ':', path ) );
             ++count;
         }
         count.ShouldBeGreaterThan( 10 );
@@ -258,7 +258,7 @@ public class JsonTests
     [TestCase( "{\n  \"a\": 1\n}", "b", "-3.5", "{\n  \"a\": 1,\n  \"b\": -3.5\n}" )]
     public void EnsureJsonValue( string text, string path, string value, string expected )
     {
-        Edit( text, e => e.EnsureJsonValue( path, value ) ).ShouldBe( expected );
+        Edit( text, e => e.EnsureJsonValue( TestHelper.Monitor, path, value ) ).ShouldBe( expected );
     }
 
     [TestCase( "{ \"a\": [] }", "{ \"a\": [ \"x\" ] }" )]
@@ -269,7 +269,7 @@ public class JsonTests
     [TestCase( "{\n  \"a\": [\n    -1,\n  ]\n}", "{\n  \"a\": [\n    -1,\n    \"x\",\n  ]\n}" )]
     public void AddJsonArrayItem_layout( string text, string expected )
     {
-        Edit( text, e => e.AddJsonArrayItem( "a", "\"x\"" ) ).ShouldBe( expected );
+        Edit( text, e => e.AddJsonArrayItem( TestHelper.Monitor, "a", "\"x\"" ) ).ShouldBe( expected );
     }
 
     [TestCase( "{ \"a\": [ 1 ] }", 0, "{ \"a\": [] }" )]
@@ -279,7 +279,7 @@ public class JsonTests
     [TestCase( "{\n  \"a\": [\n    1, // one\n    2 // two\n  ]\n}", 1, "{\n  \"a\": [\n    1 // one\n  ]\n}" )]
     public void RemoveJsonArrayItem_layout( string text, int index, string expected )
     {
-        Edit( text, e => e.RemoveJsonArrayItem( "a", index ) ).ShouldBe( expected );
+        Edit( text, e => e.RemoveJsonArrayItem( TestHelper.Monitor, "a", index ) ).ShouldBe( expected );
     }
 
     [TestCase( "{\n  // about a\n  \"a\": /* c */ 1, // d\n  \"b\": 2\n}", "a", "x", "{\n  // about a\n  \"x\": /* c */ 1, // d\n  \"b\": 2\n}" )]
@@ -288,17 +288,17 @@ public class JsonTests
     [TestCase( "{ \"a\": 1 }", "a", "q\"uote", "{ \"q\\\"uote\": 1 }" )]
     public void RenameJsonProperty_keeps_the_value_and_the_comments( string text, string path, string newName, string expected )
     {
-        Edit( text, e => e.RenameJsonProperty( path, newName ) ).ShouldBe( expected );
+        Edit( text, e => e.RenameJsonProperty( TestHelper.Monitor, path, newName ) ).ShouldBe( expected );
     }
 
     [Test]
     public void RenameJsonProperty_refuses_an_existing_name()
     {
         var analyzer = new JsonAnalyzer();
-        using var editor = new SourceCodeEditor( TestHelper.Monitor, analyzer.ParseOrThrow( "{ \"a\": 1, \"b\": 2 }" ), analyzer );
+        using var editor = new SourceCodeEditor( analyzer.ParseOrThrow( "{ \"a\": 1, \"b\": 2 }" ), analyzer );
         using( TestHelper.Monitor.CollectEntries( out var entries ) )
         {
-            editor.RenameJsonProperty( "a", "B", StringComparison.OrdinalIgnoreCase ).ShouldBeFalse();
+            editor.RenameJsonProperty( TestHelper.Monitor, "a", "B", StringComparison.OrdinalIgnoreCase ).ShouldBeFalse();
             entries.Count.ShouldBe( 1 );
         }
         editor.Code.ToString().ShouldBe( "{ \"a\": 1, \"b\": 2 }" );
@@ -312,7 +312,7 @@ public class JsonTests
     public void ReplaceJsonStrings_replaces_the_values_not_the_names( string path, string text, int expectedCount, string expected )
     {
         int count = -1;
-        Edit( text, e => e.ReplaceJsonStrings( path, s => s == "$Old" ? "$New" : null, out count ) ).ShouldBe( expected );
+        Edit( text, e => e.ReplaceJsonStrings( TestHelper.Monitor, path, s => s == "$Old" ? "$New" : null, out count ) ).ShouldBe( expected );
         count.ShouldBe( expectedCount );
     }
 
@@ -323,8 +323,8 @@ public class JsonTests
         var a = (JsonArraySpan)code.FindJsonProperty( "a" )!.Value!;
         code.GetJsonArrayItems( a ).Select( i => code.GetJsonText( i ) ).ShouldBe( ["\"*, X\"", "{ \"Name\": \"T, Y\" }", "-2", "[]"] );
         // The value of "b" is not an array.
-        using var editor = new SourceCodeEditor( TestHelper.Monitor, code, new JsonAnalyzer() );
-        editor.AddJsonArrayItem( "b", "1" ).ShouldBeFalse();
+        using var editor = new SourceCodeEditor( code, new JsonAnalyzer() );
+        editor.AddJsonArrayItem( TestHelper.Monitor, "b", "1" ).ShouldBeFalse();
     }
 
     [TestCase( "1 // last line" )]
@@ -356,13 +356,13 @@ public class JsonTests
     {
         var analyzer = new JsonAnalyzer();
         var code = analyzer.ParseOrThrow( "{ \"a\": 1 }" );
-        using var editor = new SourceCodeEditor( TestHelper.Monitor, code, analyzer );
+        using var editor = new SourceCodeEditor( code, analyzer );
         using( TestHelper.Monitor.CollectEntries( out var entries ) )
         {
-            editor.SetJsonValue( "missing", "1" ).ShouldBeFalse();
-            editor.AddJsonProperty( "", "a", "2" ).ShouldBeFalse();
-            editor.AddJsonProperty( "", "b", "{ oops" ).ShouldBeFalse();
-            editor.RemoveJsonProperty( "a:b" ).ShouldBeFalse();
+            editor.SetJsonValue( TestHelper.Monitor, "missing", "1" ).ShouldBeFalse();
+            editor.AddJsonProperty( TestHelper.Monitor, "", "a", "2" ).ShouldBeFalse();
+            editor.AddJsonProperty( TestHelper.Monitor, "", "b", "{ oops" ).ShouldBeFalse();
+            editor.RemoveJsonProperty( TestHelper.Monitor, "a:b" ).ShouldBeFalse();
             entries.Count.ShouldBe( 4 );
         }
         editor.Code.ToString().ShouldBe( "{ \"a\": 1 }" );

@@ -42,7 +42,7 @@ public sealed class InjectIntoStatement : TransformStatement
         // The finder will find the first match (or none) and will error on duplicate
         // or injection point. We need the same state machine for all the tokens and
         // process all the tokens (to detect duplicate errors).
-        using var e = editor.OpenScopedEditor();
+        using var e = editor.OpenScopedEditor( monitor );
         bool noTokenAtAll = true;
         while( e.Tokens.NextEach(skipEmpty: false) )
         {

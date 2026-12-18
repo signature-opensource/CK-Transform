@@ -19,7 +19,7 @@ public class SourceSpanTests
         code.Spans.Select( s => s.ToString() ).Concatenate()
             .ShouldBe( "BraceSpan [1,4[, BraceSpan [5,8[, BraceSpan [8,11[" );
 
-        using( var editor = new SourceCodeEditor( TestHelper.Monitor, code ) )
+        using( var editor = new SourceCodeEditor( code ) )
         {
             editor.MoveSpanBefore( code.Spans.ElementAt( 1 ), code.Spans.ElementAt( 0 ) );
         }
@@ -34,7 +34,7 @@ public class SourceSpanTests
         var a = new TestAnalyzer( useSourceSpanBraceAndBrackets: true );
         SourceCode code = a.ParseOrThrow( "A { B } C" );
         code.ToString().ShouldBe( "A { B } C" );
-        using( var editor = new SourceCodeEditor( TestHelper.Monitor, code ) )
+        using( var editor = new SourceCodeEditor( code ) )
         {
             editor.RemoveSpan( code.Spans.Single() );
         }
@@ -56,7 +56,7 @@ public class SourceSpanTests
         var a = new TestAnalyzer( useSourceSpanBraceAndBrackets: true );
         SourceCode code = a.ParseOrThrow( source );
         var all = code.Spans.AllSpans.ToList();
-        using( var editor = new SourceCodeEditor( TestHelper.Monitor, code ) )
+        using( var editor = new SourceCodeEditor( code ) )
         {
             editor.MoveSpanBefore( all[movedIndex], all[targetIndex] );
         }

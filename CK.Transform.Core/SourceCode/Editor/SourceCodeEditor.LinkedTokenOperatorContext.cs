@@ -18,6 +18,9 @@ public sealed partial class SourceCodeEditor
         TokenMatch[]? _matches;
         bool _syntaxBorder;
         bool _hasFailed;
+        // The failure that SetFailedResult describes: logged by Setup, that has the monitor.
+        string? _failure;
+        string? _failureDetail;
         bool _allowEmpty;
 
         internal LinkedTokenOperatorContext( SourceCodeEditor editor,
@@ -73,9 +76,11 @@ public sealed partial class SourceCodeEditor
         }
 
 
-        internal TokenMatch[]? Setup( bool allowEmpty )
+        internal TokenMatch[]? Setup( IActivityMonitor monitor, bool allowEmpty )
         {
             _hasFailed = false;
+            _failure = null;
+            _failureDetail = null;
             _matches = null;
             _allowEmpty = allowEmpty;
             if( IsRoot )
@@ -87,10 +92,11 @@ public sealed partial class SourceCodeEditor
             }
             else
             {
-                var prevMatches = _previous.Setup( allowEmpty );
+                var prevMatches = _previous.Setup( monitor, allowEmpty );
                 if( prevMatches != null )
                 {
                     _operator.Apply( this, _previous );
+                    if( _hasFailed ) LogFailure( monitor );
                     if( _matches == null && !_hasFailed )
                     { 
                         Throw.InvalidOperationException( $"'{_operator.GetType().ToCSharpName()}.Apply method must call {nameof( ITokenFilterOperatorContext.SetResult )}, {nameof( ITokenFilterOperatorContext.SetFailedResult )} or {nameof( ITokenFilterOperatorContext.SetUnchangedResult )}." );
@@ -109,15 +115,29 @@ public sealed partial class SourceCodeEditor
             WriteFullPath( b );
             if( current == null )
             {
-                _editor.Monitor.Error( b.ToString() );
+                _failure = b.ToString();
             }
             else
             {
                 b.AppendLine();
-                using( _editor.Monitor.OpenError( b.ToString() ) )
+                _failure = b.ToString();
+                WriteFullPath( b, withMatches: true );
+                _failureDetail = b.ToString();
+            }
+        }
+
+        void LogFailure( IActivityMonitor monitor )
+        {
+            Throw.DebugAssert( _failure != null );
+            if( _failureDetail == null )
+            {
+                monitor.Error( _failure );
+            }
+            else
+            {
+                using( monitor.OpenError( _failure ) )
                 {
-                    WriteFullPath( b, withMatches: true );
-                    _editor.Monitor.Error( b.ToString() );
+                    monitor.Error( _failureDetail );
                 }
             }
         }

@@ -44,7 +44,7 @@ public sealed class InsertStatement : TransformStatement
         try
         {
             bool applied = false;
-            using( var e = editor.OpenScopedEditor() )
+            using( var e = editor.OpenScopedEditor( monitor ) )
             {
                 while( e.Tokens.NextEach( skipEmpty: true ) )
                 {

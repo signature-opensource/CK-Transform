@@ -170,7 +170,7 @@ public class EnsureImportTests
     public void EnsureOrderedImport_A_B_C_D( string nTest, string source, string result )
     {
         SourceCode code = new LessAnalyzer().ParseOrThrow( source );
-        using( var editor = new SourceCodeEditor( TestHelper.Monitor, code ) )
+        using( var editor = new SourceCodeEditor( code ) )
         {
             EnsureImportStatement.EnsureOrderedImports( editor,
                 new EnsureImportLine( ImportKeyword.None, ImportKeyword.None, "A.less" ),

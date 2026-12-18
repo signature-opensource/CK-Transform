@@ -26,6 +26,7 @@ public static class JsonCodeEditorExtensions
     /// Replaces the value of an existing property. The comments around the value are kept.
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="path">The path of the property.</param>
     /// <param name="jsonValue">
     /// The new value (JSON). A multi-line value is indented at the level of the property (write it with a zero base
@@ -39,17 +40,18 @@ public static class JsonCodeEditorExtensions
     /// </param>
     /// <returns>True on success, false on error.</returns>
     public static bool SetJsonValue( this SourceCodeEditor editor,
+                                     IActivityMonitor monitor,
                                      IReadOnlyList<string> path,
                                      string jsonValue,
                                      StringComparison comparison = StringComparison.Ordinal,
                                      bool withLeadingComments = false )
     {
-        if( !CheckEditor( editor ) ) return false;
-        var p = FindProperty( editor, path, comparison );
+        if( !CheckEditor( monitor, editor ) ) return false;
+        var p = FindProperty( monitor, editor, path, comparison );
         if( p == null ) return false;
         var tokens = editor.Code.Tokens;
         var layout = new Layout( editor.Code );
-        var value = ParseValue( editor.Monitor, layout.Indent( jsonValue, layout.LineIndentation( p.NameIndex ) ) );
+        var value = ParseValue( monitor, layout.Indent( jsonValue, layout.LineIndentation( p.NameIndex ) ) );
         if( value == null ) return false;
         var v = p.ValueSpan;
         Token? name = withLeadingComments ? WithComments( tokens[p.NameIndex], value[0].LeadingTrivias ) : null;
@@ -70,16 +72,17 @@ public static class JsonCodeEditorExtensions
                 e.InsertAt( v.Beg, value.ToArray() );
             }
         }
-        return editor.Reparse();
+        return editor.Reparse( monitor );
     }
 
-    /// <inheritdoc cref="SetJsonValue(SourceCodeEditor, IReadOnlyList{string}, string, StringComparison, bool)"/>
+    /// <inheritdoc cref="SetJsonValue(SourceCodeEditor, IActivityMonitor, IReadOnlyList{string}, string, StringComparison, bool)"/>
     public static bool SetJsonValue( this SourceCodeEditor editor,
+                                     IActivityMonitor monitor,
                                      string path,
                                      string jsonValue,
                                      StringComparison comparison = StringComparison.Ordinal,
                                      bool withLeadingComments = false )
-        => SetJsonValue( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), jsonValue, comparison, withLeadingComments );
+        => SetJsonValue( editor, monitor, JsonSourceCodeExtensions.SplitJsonPath( path ), jsonValue, comparison, withLeadingComments );
 
     /// <summary>
     /// Sets the comment on the lines above an existing property (an object or any value): each line of the comment is
@@ -89,6 +92,7 @@ public static class JsonCodeEditorExtensions
     /// its comment, one indentation unit deeper than the line.
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="path">The path of the property.</param>
     /// <param name="comment">The text of the comment (its lines, without the comment markers), or null.</param>
     /// <param name="comparison">The property name comparison.</param>
@@ -98,13 +102,14 @@ public static class JsonCodeEditorExtensions
     /// </param>
     /// <returns>True on success, false on error.</returns>
     public static bool SetJsonComment( this SourceCodeEditor editor,
+                                       IActivityMonitor monitor,
                                        IReadOnlyList<string> path,
                                        string? comment,
                                        StringComparison comparison = StringComparison.Ordinal,
                                        int maxWidth = 0 )
     {
-        if( !CheckEditor( editor ) ) return false;
-        var p = FindProperty( editor, path, comparison );
+        if( !CheckEditor( monitor, editor ) ) return false;
+        var p = FindProperty( monitor, editor, path, comparison );
         if( p == null ) return false;
         var layout = new Layout( editor.Code );
         bool lineStart = layout.IsLineStart( p.NameIndex );
@@ -123,7 +128,7 @@ public static class JsonCodeEditorExtensions
             }
         }
         text.Append( "null" );
-        var placeholder = ParseValue( editor.Monitor, layout.Indent( text.ToString(), indentation ) );
+        var placeholder = ParseValue( monitor, layout.Indent( text.ToString(), indentation ) );
         if( placeholder == null ) return false;
         var name = WithComments( editor.Code.Tokens[p.NameIndex], placeholder[0].LeadingTrivias );
         var (first, _) = JsonSourceCodeExtensions.GetCommentRange( placeholder[0].LeadingTrivias );
@@ -148,7 +153,7 @@ public static class JsonCodeEditorExtensions
             }
             e.Replace( p.NameIndex, name );
         }
-        return editor.Reparse();
+        return editor.Reparse( monitor );
 
         // The lines of a line: broken at its spaces before the width (its leading spaces are kept on the first one).
         static IEnumerable<string> Wrap( string line, int width )
@@ -165,13 +170,14 @@ public static class JsonCodeEditorExtensions
         }
     }
 
-    /// <inheritdoc cref="SetJsonComment(SourceCodeEditor, IReadOnlyList{string}, string?, StringComparison, int)"/>
+    /// <inheritdoc cref="SetJsonComment(SourceCodeEditor, IActivityMonitor, IReadOnlyList{string}, string?, StringComparison, int)"/>
     public static bool SetJsonComment( this SourceCodeEditor editor,
+                                       IActivityMonitor monitor,
                                        string path,
                                        string? comment,
                                        StringComparison comparison = StringComparison.Ordinal,
                                        int maxWidth = 0 )
-        => SetJsonComment( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), comment, comparison, maxWidth );
+        => SetJsonComment( editor, monitor, JsonSourceCodeExtensions.SplitJsonPath( path ), comment, comparison, maxWidth );
 
     // The name of a property with new comments above it (the comment trivias of newComments, if any): its old comments
     // are replaced. Its blank lines before them are kept, its indentation is the one of the name (or of its old comments
@@ -206,6 +212,7 @@ public static class JsonCodeEditorExtensions
     /// comment if any. An empty object becomes a multi-line one.
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="objectPath">The path of the object (empty for the root object).</param>
     /// <param name="name">The property name.</param>
     /// <param name="jsonValue">The value (JSON), written with a zero base indentation.</param>
@@ -216,6 +223,7 @@ public static class JsonCodeEditorExtensions
     /// </param>
     /// <returns>True on success, false on error.</returns>
     public static bool AddJsonProperty( this SourceCodeEditor editor,
+                                        IActivityMonitor monitor,
                                         IReadOnlyList<string> objectPath,
                                         string name,
                                         string jsonValue,
@@ -223,16 +231,16 @@ public static class JsonCodeEditorExtensions
                                         string? after = null )
     {
         Throw.CheckNotNullArgument( name );
-        if( !CheckEditor( editor ) ) return false;
+        if( !CheckEditor( monitor, editor ) ) return false;
         var o = editor.Code.FindJsonObject( objectPath, comparison );
         if( o == null )
         {
-            editor.Monitor.Error( $"Unable to find the JSON object '{string.Join( ':', objectPath )}'." );
+            monitor.Error( $"Unable to find the JSON object '{string.Join( ':', objectPath )}'." );
             return false;
         }
         if( o.FindProperty( name, comparison ) != null )
         {
-            editor.Monitor.Error( $"The JSON object '{string.Join( ':', objectPath )}' already has a property '{name}'." );
+            monitor.Error( $"The JSON object '{string.Join( ':', objectPath )}' already has a property '{name}'." );
             return false;
         }
         JsonPropertySpan? last;
@@ -241,7 +249,7 @@ public static class JsonCodeEditorExtensions
             last = o.FindProperty( after, comparison );
             if( last == null )
             {
-                editor.Monitor.Error( $"The JSON object '{string.Join( ':', objectPath )}' has no property '{after}'." );
+                monitor.Error( $"The JSON object '{string.Join( ':', objectPath )}' has no property '{after}'." );
                 return false;
             }
         }
@@ -256,7 +264,7 @@ public static class JsonCodeEditorExtensions
         {
             // An empty object: it becomes a multi-line one.
             var propertyIndentation = objectIndentation + layout.IndentUnit;
-            var prop = ParseProperty( editor.Monitor, name, layout.Indent( jsonValue, propertyIndentation ) );
+            var prop = ParseProperty( monitor, name, layout.Indent( jsonValue, propertyIndentation ) );
             if( prop == null ) return false;
             prop[0] = With( prop[0], leading: Whitespace( propertyIndentation ) );
             prop[^1] = With( prop[^1], trailing: Whitespace( layout.NewLine ) );
@@ -273,16 +281,16 @@ public static class JsonCodeEditorExtensions
                 }
                 e.InsertAt( openIdx + 1, prop.ToArray() );
             }
-            return editor.Reparse();
+            return editor.Reparse( monitor );
         }
-        return AppendAfter( editor, layout, last.NameIndex, last.Span.End,
-                            indentation => ParseProperty( editor.Monitor, name, layout.Indent( jsonValue, indentation ) ) );
+        return AppendAfter( monitor, editor, layout, last.NameIndex, last.Span.End,
+                            indentation => ParseProperty( monitor, name, layout.Indent( jsonValue, indentation ) ) );
     }
 
     // Appends an item (a property, a value) after one of its container (beg and end: the tokens of this one), with its
     // separator, on the layout of this one (its own line or the same line). An item followed by a comma (not the last
     // one, or a trailing comma style) gets the new one after its comma, with a comma of its own.
-    static bool AppendAfter( SourceCodeEditor editor, Layout layout, int lastBeg, int lastEnd, Func<string, List<Token>?> create )
+    static bool AppendAfter( IActivityMonitor monitor, SourceCodeEditor editor, Layout layout, int lastBeg, int lastEnd, Func<string, List<Token>?> create )
     {
         var tokens = editor.Code.Tokens;
         bool multiLine = layout.IsLineStart( lastBeg );
@@ -311,7 +319,7 @@ public static class JsonCodeEditorExtensions
             {
                 e.InsertAt( commaIdx + 1, newProp.ToArray() );
             }
-            return editor.Reparse();
+            return editor.Reparse( monitor );
         }
         // The comma takes the trailing trivias of the last value (a comment stays after the comma).
         ImmutableArray<Trivia> commaTrailing;
@@ -334,23 +342,25 @@ public static class JsonCodeEditorExtensions
             e.Replace( lastIdx, With( lastToken, trailing: ImmutableArray<Trivia>.Empty ) );
             e.InsertAt( lastIdx + 1, newProp.ToArray() );
         }
-        return editor.Reparse();
+        return editor.Reparse( monitor );
     }
 
-    /// <inheritdoc cref="AddJsonProperty(SourceCodeEditor, IReadOnlyList{string}, string, string, StringComparison)"/>
+    /// <inheritdoc cref="AddJsonProperty(SourceCodeEditor, IActivityMonitor, IReadOnlyList{string}, string, string, StringComparison)"/>
     public static bool AddJsonProperty( this SourceCodeEditor editor,
+                                        IActivityMonitor monitor,
                                         string objectPath,
                                         string name,
                                         string jsonValue,
                                         StringComparison comparison = StringComparison.Ordinal,
                                         string? after = null )
-        => AddJsonProperty( editor, JsonSourceCodeExtensions.SplitJsonPath( objectPath ), name, jsonValue, comparison, after );
+        => AddJsonProperty( editor, monitor, JsonSourceCodeExtensions.SplitJsonPath( objectPath ), name, jsonValue, comparison, after );
 
     /// <summary>
     /// Sets the value of a property, adding it at the end of its object (or after one of its properties) if it doesn't
     /// exist (the object must exist).
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="path">The path of the property.</param>
     /// <param name="jsonValue">The value (JSON), written with a zero base indentation.</param>
     /// <param name="comparison">The property name comparison.</param>
@@ -360,46 +370,50 @@ public static class JsonCodeEditorExtensions
     /// </param>
     /// <returns>True on success, false on error.</returns>
     public static bool EnsureJsonValue( this SourceCodeEditor editor,
+                                        IActivityMonitor monitor,
                                         IReadOnlyList<string> path,
                                         string jsonValue,
                                         StringComparison comparison = StringComparison.Ordinal,
                                         string? after = null )
     {
         Throw.CheckArgument( path.Count > 0 );
-        if( !CheckEditor( editor ) ) return false;
+        if( !CheckEditor( monitor, editor ) ) return false;
         return editor.Code.FindJsonProperty( path, comparison ) != null
-                ? SetJsonValue( editor, path, jsonValue, comparison )
-                : AddJsonProperty( editor, path.Take( path.Count - 1 ).ToArray(), path[^1], jsonValue, comparison, after );
+                ? SetJsonValue( editor, monitor, path, jsonValue, comparison )
+                : AddJsonProperty( editor, monitor, path.Take( path.Count - 1 ).ToArray(), path[^1], jsonValue, comparison, after );
     }
 
-    /// <inheritdoc cref="EnsureJsonValue(SourceCodeEditor, IReadOnlyList{string}, string, StringComparison)"/>
+    /// <inheritdoc cref="EnsureJsonValue(SourceCodeEditor, IActivityMonitor, IReadOnlyList{string}, string, StringComparison)"/>
     public static bool EnsureJsonValue( this SourceCodeEditor editor,
+                                        IActivityMonitor monitor,
                                         string path,
                                         string jsonValue,
                                         StringComparison comparison = StringComparison.Ordinal,
                                         string? after = null )
-        => EnsureJsonValue( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), jsonValue, comparison, after );
+        => EnsureJsonValue( editor, monitor, JsonSourceCodeExtensions.SplitJsonPath( path ), jsonValue, comparison, after );
 
     /// <summary>
     /// Removes a property with its comma, the comments on the lines above it and the comment that follows it on its line.
     /// An object that becomes empty is written <c>{}</c> when it has no comment.
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="path">The path of the property.</param>
     /// <param name="comparison">The property name comparison.</param>
     /// <returns>True on success, false on error.</returns>
     public static bool RemoveJsonProperty( this SourceCodeEditor editor,
+                                           IActivityMonitor monitor,
                                            IReadOnlyList<string> path,
                                            StringComparison comparison = StringComparison.Ordinal )
     {
-        if( !CheckEditor( editor ) ) return false;
-        var p = FindProperty( editor, path, comparison );
+        if( !CheckEditor( monitor, editor ) ) return false;
+        var p = FindProperty( monitor, editor, path, comparison );
         if( p == null ) return false;
-        return RemoveItem( editor, p.Span.Beg, p.Span.End );
+        return RemoveItem( monitor, editor, p.Span.Beg, p.Span.End );
     }
 
     // Removes an item (a property, a value) of its container with its separator (beg and end: its tokens).
-    static bool RemoveItem( SourceCodeEditor editor, int beg, int end )
+    static bool RemoveItem( IActivityMonitor monitor, SourceCodeEditor editor, int beg, int end )
     {
         var tokens = editor.Code.Tokens;
         using( var e = editor.OpenGlobalEditor() )
@@ -434,37 +448,40 @@ public static class JsonCodeEditorExtensions
                 e.RemoveRange( beg, end - beg );
             }
         }
-        return editor.Reparse();
+        return editor.Reparse( monitor );
     }
 
-    /// <inheritdoc cref="RemoveJsonProperty(SourceCodeEditor, IReadOnlyList{string}, StringComparison)"/>
+    /// <inheritdoc cref="RemoveJsonProperty(SourceCodeEditor, IActivityMonitor, IReadOnlyList{string}, StringComparison)"/>
     public static bool RemoveJsonProperty( this SourceCodeEditor editor,
+                                           IActivityMonitor monitor,
                                            string path,
                                            StringComparison comparison = StringComparison.Ordinal )
-        => RemoveJsonProperty( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), comparison );
+        => RemoveJsonProperty( editor, monitor, JsonSourceCodeExtensions.SplitJsonPath( path ), comparison );
 
     /// <summary>
     /// Renames a property: only its name changes (its value, its comments and its place are kept). An error when its object
     /// has another property with the new name.
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="path">The path of the property.</param>
     /// <param name="newName">The new name.</param>
     /// <param name="comparison">The property name comparison.</param>
     /// <returns>True on success, false on error.</returns>
     public static bool RenameJsonProperty( this SourceCodeEditor editor,
+                                           IActivityMonitor monitor,
                                            IReadOnlyList<string> path,
                                            string newName,
                                            StringComparison comparison = StringComparison.Ordinal )
     {
         Throw.CheckNotNullArgument( newName );
-        if( !CheckEditor( editor ) ) return false;
-        var p = FindProperty( editor, path, comparison );
+        if( !CheckEditor( monitor, editor ) ) return false;
+        var p = FindProperty( monitor, editor, path, comparison );
         if( p == null ) return false;
         var other = p.Owner?.FindProperty( newName, comparison );
         if( other != null && other != p )
         {
-            editor.Monitor.Error( $"The JSON property '{string.Join( ':', path )}' can't be renamed: its object already has a property '{newName}'." );
+            monitor.Error( $"The JSON property '{string.Join( ':', path )}' can't be renamed: its object already has a property '{newName}'." );
             return false;
         }
         var name = editor.Code.Tokens[p.NameIndex];
@@ -472,27 +489,30 @@ public static class JsonCodeEditorExtensions
         {
             e.Replace( p.NameIndex, new Token( name.TokenType, name.LeadingTrivias, JsonSerializer.Serialize( newName, _nameOptions ), name.TrailingTrivias ) );
         }
-        return editor.Reparse();
+        return editor.Reparse( monitor );
     }
 
-    /// <inheritdoc cref="RenameJsonProperty(SourceCodeEditor, IReadOnlyList{string}, string, StringComparison)"/>
+    /// <inheritdoc cref="RenameJsonProperty(SourceCodeEditor, IActivityMonitor, IReadOnlyList{string}, string, StringComparison)"/>
     public static bool RenameJsonProperty( this SourceCodeEditor editor,
+                                           IActivityMonitor monitor,
                                            string path,
                                            string newName,
                                            StringComparison comparison = StringComparison.Ordinal )
-        => RenameJsonProperty( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), newName, comparison );
+        => RenameJsonProperty( editor, monitor, JsonSourceCodeExtensions.SplitJsonPath( path ), newName, comparison );
 
     /// <summary>
     /// Replaces the strings of a value (the property names are not values): <paramref name="replace"/> gets each string
     /// (unescaped) and returns its new value, or null to keep it. The comments and the layout are kept.
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="path">The path of the property whose value is scanned, empty for the whole document.</param>
     /// <param name="replace">Gets the new value of a string, null to keep it.</param>
     /// <param name="count">The number of strings replaced.</param>
     /// <param name="comparison">The property name comparison.</param>
     /// <returns>True on success, false on error.</returns>
     public static bool ReplaceJsonStrings( this SourceCodeEditor editor,
+                                           IActivityMonitor monitor,
                                            IReadOnlyList<string> path,
                                            Func<string, string?> replace,
                                            out int count,
@@ -500,12 +520,12 @@ public static class JsonCodeEditorExtensions
     {
         Throw.CheckNotNullArgument( replace );
         count = 0;
-        if( !CheckEditor( editor ) ) return false;
+        if( !CheckEditor( monitor, editor ) ) return false;
         var tokens = editor.Code.Tokens;
         int beg = 0, end = tokens.Count;
         if( path.Count > 0 )
         {
-            var p = FindProperty( editor, path, comparison );
+            var p = FindProperty( monitor, editor, path, comparison );
             if( p == null ) return false;
             (beg, end) = (p.ValueSpan.Beg, p.ValueSpan.End);
         }
@@ -525,41 +545,44 @@ public static class JsonCodeEditorExtensions
         {
             foreach( var (index, token) in replacements ) e.Replace( index, token );
         }
-        return editor.Reparse();
+        return editor.Reparse( monitor );
     }
 
-    /// <inheritdoc cref="ReplaceJsonStrings(SourceCodeEditor, IReadOnlyList{string}, Func{string, string?}, out int, StringComparison)"/>
+    /// <inheritdoc cref="ReplaceJsonStrings(SourceCodeEditor, IActivityMonitor, IReadOnlyList{string}, Func{string, string?}, out int, StringComparison)"/>
     public static bool ReplaceJsonStrings( this SourceCodeEditor editor,
+                                           IActivityMonitor monitor,
                                            string path,
                                            Func<string, string?> replace,
                                            out int count,
                                            StringComparison comparison = StringComparison.Ordinal )
-        => ReplaceJsonStrings( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), replace, out count, comparison );
+        => ReplaceJsonStrings( editor, monitor, JsonSourceCodeExtensions.SplitJsonPath( path ), replace, out count, comparison );
 
     /// <summary>
     /// Appends a value at the end of an array, on the layout of its last item (its own line or the same line). An empty
     /// array becomes <c>[ value ]</c>, or a multi-line one when it spans lines.
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="path">The path of the property whose value is the array.</param>
     /// <param name="jsonValue">The value (JSON), written with a zero base indentation.</param>
     /// <param name="comparison">The property name comparison.</param>
     /// <returns>True on success, false on error.</returns>
     public static bool AddJsonArrayItem( this SourceCodeEditor editor,
+                                         IActivityMonitor monitor,
                                          IReadOnlyList<string> path,
                                          string jsonValue,
                                          StringComparison comparison = StringComparison.Ordinal )
     {
-        if( !CheckEditor( editor ) ) return false;
-        var a = FindArray( editor, path, comparison );
+        if( !CheckEditor( monitor, editor ) ) return false;
+        var a = FindArray( monitor, editor, path, comparison );
         if( a == null ) return false;
         var layout = new Layout( editor.Code );
         var items = editor.Code.GetJsonArrayItems( a );
         if( items.Count > 0 )
         {
             var last = items[^1];
-            return AppendAfter( editor, layout, last.Beg, last.End,
-                                indentation => ParseValue( editor.Monitor, layout.Indent( jsonValue, indentation ) ) );
+            return AppendAfter( monitor, editor, layout, last.Beg, last.End,
+                                indentation => ParseValue( monitor, layout.Indent( jsonValue, indentation ) ) );
         }
         var tokens = editor.Code.Tokens;
         int openIdx = a.Span.Beg;
@@ -569,7 +592,7 @@ public static class JsonCodeEditorExtensions
         var arrayIndentation = layout.LineIndentation( openIdx );
         bool multiLine = HasNewLine( open.TrailingTrivias ) || HasNewLine( close.LeadingTrivias );
         var itemIndentation = multiLine ? arrayIndentation + layout.IndentUnit : arrayIndentation;
-        var item = ParseValue( editor.Monitor, layout.Indent( jsonValue, itemIndentation ) );
+        var item = ParseValue( monitor, layout.Indent( jsonValue, itemIndentation ) );
         if( item == null ) return false;
         item[0] = With( item[0], leading: Whitespace( multiLine ? itemIndentation : " " ) );
         item[^1] = With( item[^1], trailing: Whitespace( multiLine ? layout.NewLine : " " ) );
@@ -579,77 +602,81 @@ public static class JsonCodeEditorExtensions
             if( IsWhitespaceOnly( close.LeadingTrivias ) ) e.Replace( closeIdx, With( close, leading: multiLine ? Whitespace( arrayIndentation ) : ImmutableArray<Trivia>.Empty ) );
             e.InsertAt( openIdx + 1, item.ToArray() );
         }
-        return editor.Reparse();
+        return editor.Reparse( monitor );
     }
 
-    /// <inheritdoc cref="AddJsonArrayItem(SourceCodeEditor, IReadOnlyList{string}, string, StringComparison)"/>
+    /// <inheritdoc cref="AddJsonArrayItem(SourceCodeEditor, IActivityMonitor, IReadOnlyList{string}, string, StringComparison)"/>
     public static bool AddJsonArrayItem( this SourceCodeEditor editor,
+                                         IActivityMonitor monitor,
                                          string path,
                                          string jsonValue,
                                          StringComparison comparison = StringComparison.Ordinal )
-        => AddJsonArrayItem( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), jsonValue, comparison );
+        => AddJsonArrayItem( editor, monitor, JsonSourceCodeExtensions.SplitJsonPath( path ), jsonValue, comparison );
 
     /// <summary>
     /// Removes an item of an array with its comma, the comments on the lines above it and the comment that follows it on
     /// its line. An array that becomes empty is written <c>[]</c> when it has no comment.
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="path">The path of the property whose value is the array.</param>
     /// <param name="index">The index of the item (see <see cref="JsonSourceCodeExtensions.GetJsonArrayItems"/>).</param>
     /// <param name="comparison">The property name comparison.</param>
     /// <returns>True on success, false on error.</returns>
     public static bool RemoveJsonArrayItem( this SourceCodeEditor editor,
+                                            IActivityMonitor monitor,
                                             IReadOnlyList<string> path,
                                             int index,
                                             StringComparison comparison = StringComparison.Ordinal )
     {
-        if( !CheckEditor( editor ) ) return false;
-        var a = FindArray( editor, path, comparison );
+        if( !CheckEditor( monitor, editor ) ) return false;
+        var a = FindArray( monitor, editor, path, comparison );
         if( a == null ) return false;
         var items = editor.Code.GetJsonArrayItems( a );
         if( index < 0 || index >= items.Count )
         {
-            editor.Monitor.Error( $"The JSON array '{string.Join( ':', path )}' has no item {index} (it has {items.Count})." );
+            monitor.Error( $"The JSON array '{string.Join( ':', path )}' has no item {index} (it has {items.Count})." );
             return false;
         }
-        return RemoveItem( editor, items[index].Beg, items[index].End );
+        return RemoveItem( monitor, editor, items[index].Beg, items[index].End );
     }
 
-    /// <inheritdoc cref="RemoveJsonArrayItem(SourceCodeEditor, IReadOnlyList{string}, int, StringComparison)"/>
+    /// <inheritdoc cref="RemoveJsonArrayItem(SourceCodeEditor, IActivityMonitor, IReadOnlyList{string}, int, StringComparison)"/>
     public static bool RemoveJsonArrayItem( this SourceCodeEditor editor,
+                                            IActivityMonitor monitor,
                                             string path,
                                             int index,
                                             StringComparison comparison = StringComparison.Ordinal )
-        => RemoveJsonArrayItem( editor, JsonSourceCodeExtensions.SplitJsonPath( path ), index, comparison );
+        => RemoveJsonArrayItem( editor, monitor, JsonSourceCodeExtensions.SplitJsonPath( path ), index, comparison );
 
-    static JsonArraySpan? FindArray( SourceCodeEditor editor, IReadOnlyList<string> path, StringComparison comparison )
+    static JsonArraySpan? FindArray( IActivityMonitor monitor, SourceCodeEditor editor, IReadOnlyList<string> path, StringComparison comparison )
     {
-        var p = FindProperty( editor, path, comparison );
+        var p = FindProperty( monitor, editor, path, comparison );
         if( p == null ) return null;
         if( p.Value is JsonArraySpan a ) return a;
-        editor.Monitor.Error( $"The JSON property '{string.Join( ':', path )}' is not an array." );
+        monitor.Error( $"The JSON property '{string.Join( ':', path )}' is not an array." );
         return null;
     }
 
-    static bool CheckEditor( SourceCodeEditor editor )
+    static bool CheckEditor( IActivityMonitor monitor, SourceCodeEditor editor )
     {
         Throw.CheckNotNullArgument( editor );
         if( editor.Analyzer is not JsonAnalyzer )
         {
-            editor.Monitor.Error( "The SourceCodeEditor must be bound to the JsonAnalyzer to edit JSON." );
+            monitor.Error( "The SourceCodeEditor must be bound to the JsonAnalyzer to edit JSON." );
             return false;
         }
-        if( editor.NeedReparse && !editor.Reparse() ) return false;
+        if( editor.NeedReparse && !editor.Reparse( monitor ) ) return false;
         return true;
     }
 
-    static JsonPropertySpan? FindProperty( SourceCodeEditor editor, IReadOnlyList<string> path, StringComparison comparison )
+    static JsonPropertySpan? FindProperty( IActivityMonitor monitor, SourceCodeEditor editor, IReadOnlyList<string> path, StringComparison comparison )
     {
         Throw.CheckArgument( path.Count > 0 );
         var p = editor.Code.FindJsonProperty( path, comparison );
         if( p == null )
         {
-            editor.Monitor.Error( $"Unable to find the JSON property '{string.Join( ':', path )}'." );
+            monitor.Error( $"Unable to find the JSON property '{string.Join( ':', path )}'." );
         }
         return p;
     }

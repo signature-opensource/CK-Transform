@@ -53,6 +53,10 @@ public sealed class EnsureImportStatement : TransformStatement
         // and semantically useless.
         // No need to look for subordinated spans.
 
+        // The errors of this import (a conflict stops it).
+        bool hasError = false;
+        using var errorTracker = monitor.OnError( () => hasError = true );
+
         // We work on a clone.
         var toMerge = new ImportLine( toImport );
         bool toMergeInitialSideEffectOnly = toMerge.SideEffectOnly;
@@ -84,7 +88,7 @@ public sealed class EnsureImportStatement : TransformStatement
                 if( exists.ImportPath == toMerge.ImportPath )
                 {
                     // When found, the named is added to the handledNames.
-                    AddToExistingStatement( monitor, editor, toImport, named, exists, ref handledNames );
+                    AddToExistingStatement( monitor, editor, toImport, named, exists, hasError, ref handledNames );
                 }
                 else
                 {
@@ -138,7 +142,7 @@ public sealed class EnsureImportStatement : TransformStatement
             }
         }
         // If an imported name conflicts, it is useless to continue.
-        if( editor.HasError ) return;
+        if( hasError ) return;
         // Cleanup toMerge n°1/2.
         if( handledNames != null )
         {
@@ -345,6 +349,7 @@ public sealed class EnsureImportStatement : TransformStatement
                                             IImportLine toImport,
                                             ImportLine.NamedImport named,
                                             ImportStatement existing,
+                                            bool hasError,
                                             ref List<ImportLine.NamedImport>? handledNames )
         {
             // We may need the index to handle "type".
@@ -355,7 +360,7 @@ public sealed class EnsureImportStatement : TransformStatement
             {
                 monitor.Error( $"Cannot 'ensure {toImport.ToStringImport()}' because '{named}' conflicts with already imported '{existingName}'." );
             }
-            else if( !editor.HasError )
+            else if( !hasError )
             {
                 // We must handle "type".
                 // - If both imports have the same "type". Nothing to do.

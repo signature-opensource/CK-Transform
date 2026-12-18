@@ -28,17 +28,17 @@ public sealed class TransformStatementBlock : TransformStatement
 
     /// <inheritdoc />
     /// <remarks>
-    /// Applies the inner <see cref="Statements"/> until <see cref="SourceCodeEditor.HasError"/>
-    /// becomes true.
+    /// Applies the inner <see cref="Statements"/> until one of them logs an error.
     /// </remarks>
     public override void Apply( IActivityMonitor monitor, SourceCodeEditor editor )
     {
-        if( !editor.HasError )
+        bool hasError = false;
+        using( monitor.OnError( () => hasError = true ) )
         {
             foreach( var statement in Statements )
             {
                 statement.Apply( monitor, editor );
-                if( editor.HasError ) break;
+                if( hasError ) break;
             }
         }
     }

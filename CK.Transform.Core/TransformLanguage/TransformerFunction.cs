@@ -59,9 +59,15 @@ public sealed class TransformerFunction : TopLevelSourceSpan
     /// </summary>
     public TransformStatementBlock Body { get; }
 
-    internal void Apply( SourceCodeEditor editor )
+    // Returns false when an error has been logged.
+    internal bool Apply( IActivityMonitor monitor, SourceCodeEditor editor )
     {
-        Body.Apply( editor.Monitor, editor );
-        if( !editor.HasError && editor.NeedReparse ) editor.Reparse();
+        bool hasError = false;
+        using( monitor.OnError( () => hasError = true ) )
+        {
+            Body.Apply( monitor, editor );
+            if( !hasError && editor.NeedReparse ) editor.Reparse( monitor );
+        }
+        return !hasError;
     }
 }

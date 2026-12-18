@@ -14,11 +14,13 @@ public class XmlEditTests
     static string Edit( string source, Action<SourceCodeEditor, SourceCode> edit )
     {
         var code = new XmlAnalyzer().ParseOrThrow( source );
-        using( var editor = new SourceCodeEditor( TestHelper.Monitor, code ) )
+        bool hasError = false;
+        using( TestHelper.Monitor.OnError( () => hasError = true ) )
+        using( var editor = new SourceCodeEditor( code ) )
         {
             edit( editor, code );
-            editor.HasError.ShouldBeFalse();
         }
+        hasError.ShouldBeFalse();
         var result = code.ToString();
         // The result is well-formed and its tokens are the ones of a parse.
         new XmlAnalyzer().ParseOrThrow( result ).ToString().ShouldBe( result );
@@ -33,7 +35,7 @@ public class XmlEditTests
         var result = Edit( XmlParsingTests.Project, ( editor, code ) =>
         {
             var group = code.SelectXmlElements( "Project/ItemGroup" ).Single();
-            var added = editor.AddXmlElement( group, """<PackageReference Include="CK.New" Version="3.0.0" />""" ).ShouldNotBeNull();
+            var added = editor.AddXmlElement( TestHelper.Monitor, group, """<PackageReference Include="CK.New" Version="3.0.0" />""" ).ShouldNotBeNull();
             added.GetAttribute( "Include" ).ShouldBe( "CK.New" );
             added.IsCurrent.ShouldBeTrue();
         } );
@@ -53,7 +55,7 @@ public class XmlEditTests
         var result = Edit( XmlParsingTests.Project, ( editor, code ) =>
         {
             var monitoring = code.GetAllXmlElements().Single( e => e.GetAttribute( "Include" ) == "CK.Monitoring" );
-            editor.AddXmlElement( monitoring.ParentElement!, """
+            editor.AddXmlElement( TestHelper.Monitor, monitoring.ParentElement!, """
                 <!-- Comments and
                      several elements. -->
                 <A>
@@ -84,7 +86,7 @@ public class XmlEditTests
     [TestCase( "<P><X /></P>", "<P><X><Y /></X></P>" )]
     public void AddXmlElement_in_an_empty_element_tag( string source, string expected )
     {
-        var result = Edit( source, ( editor, code ) => editor.AddXmlElement( Single( code, "X" ), "<Y />" ).ShouldNotBeNull() );
+        var result = Edit( source, ( editor, code ) => editor.AddXmlElement( TestHelper.Monitor, Single( code, "X" ), "<Y />" ).ShouldNotBeNull() );
         result.ShouldBe( expected );
     }
 
@@ -96,16 +98,16 @@ public class XmlEditTests
     [TestCase( "<P><X></X></P>", "<P><X><Y /></X></P>" )]
     public void AddXmlElement_in_an_element_without_child( string source, string expected )
     {
-        var result = Edit( source, ( editor, code ) => editor.AddXmlElement( Single( code, "X" ), "<Y />" ).ShouldNotBeNull() );
+        var result = Edit( source, ( editor, code ) => editor.AddXmlElement( TestHelper.Monitor, Single( code, "X" ), "<Y />" ).ShouldNotBeNull() );
         result.ShouldBe( expected );
     }
 
     [Test]
     public void AddXmlElement_inline_and_crlf()
     {
-        Edit( "<P><A/> <B/></P>", ( editor, code ) => editor.AddXmlElement( Single( code, "P" ), "<C/>", Single( code, "A" ) ) )
+        Edit( "<P><A/> <B/></P>", ( editor, code ) => editor.AddXmlElement( TestHelper.Monitor, Single( code, "P" ), "<C/>", Single( code, "A" ) ) )
             .ShouldBe( "<P><A/> <C/> <B/></P>" );
-        Edit( "<P>\r\n  <A/>\r\n</P>", ( editor, code ) => editor.AddXmlElement( Single( code, "P" ), "<B>\n  <C/>\n</B>" ) )
+        Edit( "<P>\r\n  <A/>\r\n</P>", ( editor, code ) => editor.AddXmlElement( TestHelper.Monitor, Single( code, "P" ), "<B>\n  <C/>\n</B>" ) )
             .ShouldBe( "<P>\r\n  <A/>\r\n  <B>\r\n    <C/>\r\n  </B>\r\n</P>" );
     }
 
@@ -113,11 +115,11 @@ public class XmlEditTests
     public void AddXmlElement_errors()
     {
         var code = new XmlAnalyzer().ParseOrThrow( "<P/>" );
-        using var editor = new SourceCodeEditor( TestHelper.Monitor, code );
+        using var editor = new SourceCodeEditor( code );
         using( TestHelper.Monitor.CollectTexts( out var logs ) )
         {
-            editor.AddXmlElement( code.GetXmlRootElement()!, "<A>" ).ShouldBeNull();
-            editor.AddXmlElement( code.GetXmlRootElement()!, "text" ).ShouldBeNull();
+            editor.AddXmlElement( TestHelper.Monitor, code.GetXmlRootElement()!, "<A>" ).ShouldBeNull();
+            editor.AddXmlElement( TestHelper.Monitor, code.GetXmlRootElement()!, "text" ).ShouldBeNull();
             logs.ShouldContain( l => l.StartsWith( "Missing '</A>'." ) );
             logs.ShouldContain( l => l.StartsWith( "No XML element in:" ) );
         }
@@ -163,7 +165,7 @@ public class XmlEditTests
     [TestCase( "<P>\n\n  <A/>\n  <B/>\n</P>", "A", "<P>\n\n  <A/>\n  <N/>\n  <B/>\n</P>" )]
     public void AddXmlElement_between_blank_lines( string source, string after, string expected )
     {
-        var result = Edit( source, ( editor, code ) => editor.AddXmlElement( Single( code, "P" ), "<N/>", Single( code, after ) ).ShouldNotBeNull() );
+        var result = Edit( source, ( editor, code ) => editor.AddXmlElement( TestHelper.Monitor, Single( code, "P" ), "<N/>", Single( code, after ) ).ShouldNotBeNull() );
         result.ShouldBe( expected );
         // Removing the new element gives back the source when the blank line below the anchor is followed by a sibling.
         if( source.Contains( "<B/>" ) ) Edit( result, ( editor, code ) => editor.RemoveXmlElement( Single( code, "N" ) ) ).ShouldBe( source );
@@ -186,7 +188,7 @@ public class XmlEditTests
     [TestCase( "<X\n  a=\"1\"\n  />", "b", "2", "<X\n  a=\"1\" b=\"2\"\n  />" )]
     public void SetXmlAttribute( string source, string name, string value, string expected )
     {
-        Edit( source, ( editor, code ) => editor.SetXmlAttribute( Single( code, "X" ), name, value ).ShouldBeTrue() ).ShouldBe( expected );
+        Edit( source, ( editor, code ) => editor.SetXmlAttribute( TestHelper.Monitor, Single( code, "X" ), name, value ).ShouldBeTrue() ).ShouldBe( expected );
     }
 
     [Test]
@@ -194,13 +196,13 @@ public class XmlEditTests
     {
         Edit( "<X Include='a'/>", ( editor, code ) =>
         {
-            editor.SetXmlAttribute( Single( code, "X" ), "include", "b", StringComparison.OrdinalIgnoreCase ).ShouldBeTrue();
+            editor.SetXmlAttribute( TestHelper.Monitor, Single( code, "X" ), "include", "b", StringComparison.OrdinalIgnoreCase ).ShouldBeTrue();
         } ).ShouldBe( "<X Include='b'/>" );
         var code = new XmlAnalyzer().ParseOrThrow( "<X/>" );
-        using var editor = new SourceCodeEditor( TestHelper.Monitor, code );
+        using var editor = new SourceCodeEditor( code );
         using( TestHelper.Monitor.CollectTexts( out var logs ) )
         {
-            editor.SetXmlAttribute( code.GetXmlRootElement()!, "1a", "v" ).ShouldBeFalse();
+            editor.SetXmlAttribute( TestHelper.Monitor, code.GetXmlRootElement()!, "1a", "v" ).ShouldBeFalse();
             logs.ShouldContain( "Invalid XML attribute name '1a'." );
         }
     }
@@ -232,17 +234,17 @@ public class XmlEditTests
     [TestCase( "<X/>", "", "<X/>" )]
     public void SetXmlText( string source, string text, string expected )
     {
-        Edit( source, ( editor, code ) => editor.SetXmlText( Single( code, "X" ), text ).ShouldBeTrue() ).ShouldBe( expected );
+        Edit( source, ( editor, code ) => editor.SetXmlText( TestHelper.Monitor, Single( code, "X" ), text ).ShouldBeTrue() ).ShouldBe( expected );
     }
 
     [Test]
     public void SetXmlText_refuses_child_elements()
     {
         var code = new XmlAnalyzer().ParseOrThrow( "<X><Y/></X>" );
-        using var editor = new SourceCodeEditor( TestHelper.Monitor, code );
+        using var editor = new SourceCodeEditor( code );
         using( TestHelper.Monitor.CollectTexts( out var logs ) )
         {
-            editor.SetXmlText( code.GetXmlRootElement()!, "t" ).ShouldBeFalse();
+            editor.SetXmlText( TestHelper.Monitor, code.GetXmlRootElement()!, "t" ).ShouldBeFalse();
             logs.ShouldContain( "Element 'X' has child elements: its text cannot be set." );
         }
     }

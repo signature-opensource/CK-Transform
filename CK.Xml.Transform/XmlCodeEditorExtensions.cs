@@ -30,6 +30,7 @@ public static class XmlCodeEditorExtensions
     /// is followed by one when a sibling follows it.
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="parent">The parent element.</param>
     /// <param name="xml">
     /// The XML fragment. A multi-line fragment is indented at the level of the new element (write it with a zero base
@@ -38,6 +39,7 @@ public static class XmlCodeEditorExtensions
     /// <param name="after">The child element of the parent after which the fragment is inserted. Defaults to the last one.</param>
     /// <returns>The first element of the fragment in the edited code, or null on error.</returns>
     public static XmlElementSpan? AddXmlElement( this SourceCodeEditor editor,
+                                                 IActivityMonitor monitor,
                                                  XmlElementSpan parent,
                                                  string xml,
                                                  XmlElementSpan? after = null )
@@ -63,7 +65,7 @@ public static class XmlCodeEditorExtensions
             var lastToken = tokens[last];
             bool multiLine = layout.IsLineStart( anchor.StartTagIndex );
             var indentation = multiLine ? layout.LineIndentation( anchor.StartTagIndex ) : "";
-            var fragment = ParseFragment( editor.Monitor, layout, xml, indentation, out firstElement, out var fragmentEnd );
+            var fragment = ParseFragment( monitor, layout, xml, indentation, out firstElement, out var fragmentEnd );
             if( fragment == null ) return null;
             Token? next = null;
             if( multiLine )
@@ -111,7 +113,7 @@ public static class XmlCodeEditorExtensions
             var closeToken = tokens[close];
             var beforeClose = tokens[close - 1];
             var childIndentation = parentStartsLine ? parentIndentation + layout.IndentUnit : "";
-            var fragment = ParseFragment( editor.Monitor, layout, xml, childIndentation, out firstElement, out var fragmentEnd );
+            var fragment = ParseFragment( monitor, layout, xml, childIndentation, out firstElement, out var fragmentEnd );
             if( fragment == null ) return null;
             if( parentStartsLine ) SetFragmentLayout( fragment, fragmentEnd, Whitespace( childIndentation ), Whitespace( layout.NewLine ) );
             else SetFragmentLayout( fragment, fragmentEnd, _none, _none );
@@ -147,7 +149,7 @@ public static class XmlCodeEditorExtensions
             if( !parentStartsLine || hasContent )
             {
                 // Inline, or after a text: no layout.
-                var fragment = ParseFragment( editor.Monitor, layout, xml, "", out firstElement, out var fragmentEnd );
+                var fragment = ParseFragment( monitor, layout, xml, "", out firstElement, out var fragmentEnd );
                 if( fragment == null ) return null;
                 SetFragmentLayout( fragment, fragmentEnd, _none, _none );
                 using( var e = editor.OpenGlobalEditor() )
@@ -158,7 +160,7 @@ public static class XmlCodeEditorExtensions
             else
             {
                 var childIndentation = parentIndentation + layout.IndentUnit;
-                var fragment = ParseFragment( editor.Monitor, layout, xml, childIndentation, out firstElement, out var fragmentEnd );
+                var fragment = ParseFragment( monitor, layout, xml, childIndentation, out firstElement, out var fragmentEnd );
                 if( fragment == null ) return null;
                 // The comments in the empty element stay before the new one.
                 SplitAtLastNewLine( endToken.LeadingTrivias, out var linesAbove, out _ );
@@ -226,12 +228,14 @@ public static class XmlCodeEditorExtensions
     /// the last one.
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="element">The element.</param>
     /// <param name="name">The attribute name.</param>
     /// <param name="value">The value (escaped by this method).</param>
     /// <param name="comparison">The name comparison.</param>
     /// <returns>True on success, false if the name is not a valid XML name.</returns>
     public static bool SetXmlAttribute( this SourceCodeEditor editor,
+                                        IActivityMonitor monitor,
                                         XmlElementSpan element,
                                         string name,
                                         string value,
@@ -241,7 +245,7 @@ public static class XmlCodeEditorExtensions
         Throw.CheckNotNullArgument( value );
         if( !XmlAnalyzer.IsXmlName( name ) )
         {
-            editor.Monitor.Error( $"Invalid XML attribute name '{name}'." );
+            monitor.Error( $"Invalid XML attribute name '{name}'." );
             return false;
         }
         var tokens = editor.Code.Tokens;
@@ -306,16 +310,17 @@ public static class XmlCodeEditorExtensions
     /// only white spaces becomes <c>&lt;X&gt;text&lt;/X&gt;</c>. An empty text removes the text tokens.
     /// </summary>
     /// <param name="editor">This editor.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="element">The element.</param>
     /// <param name="text">The text (escaped by this method).</param>
     /// <returns>True on success, false if the element has child elements.</returns>
-    public static bool SetXmlText( this SourceCodeEditor editor, XmlElementSpan element, string text )
+    public static bool SetXmlText( this SourceCodeEditor editor, IActivityMonitor monitor, XmlElementSpan element, string text )
     {
         CheckElement( editor, element );
         Throw.CheckNotNullArgument( text );
         if( element.HasElements )
         {
-            editor.Monitor.Error( $"Element '{element.Name}' has child elements: its text cannot be set." );
+            monitor.Error( $"Element '{element.Name}' has child elements: its text cannot be set." );
             return false;
         }
         var tokens = editor.Code.Tokens;

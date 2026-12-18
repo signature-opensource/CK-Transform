@@ -19,10 +19,6 @@ public sealed partial class SourceCodeEditor : IDisposable
 
     readonly TokenFilterBuilder _sharedBuilder;
 
-    readonly IActivityMonitor _monitor;
-    readonly ActivityMonitorExtension.ErrorTracker _errorTracker;
-    bool _hasError;
-
     TransformerHost.Language? _language;
     IAnalyzer? _analyzer;
     bool _needReparse;
@@ -30,14 +26,15 @@ public sealed partial class SourceCodeEditor : IDisposable
     /// <summary>
     /// Initializes a new editor. This is primarily used by <see cref="TransformerHost.Transform(IActivityMonitor, string, IEnumerable{TransformerFunction})"/>
     /// and is public only for tests.
+    /// <para>
+    /// The editor doesn't track the errors: the methods that log receive the monitor, and the caller that needs to
+    /// know whether an edit failed tracks the errors of its monitor (<see cref="ActivityMonitorExtension.OnError(IActivityMonitor, Action)"/>).
+    /// </para>
     /// </summary>
-    /// <param name="monitor">Captured monitor. Used internally to track errors.</param>
     /// <param name="code">The code to edit.</param>
-    /// <param name="language">The language (required by <see cref="Reparse()"/>).</param>
-    public SourceCodeEditor( IActivityMonitor monitor,
-                             SourceCode code,
-                             TransformerHost.Language language )
-        : this( monitor, code, language?.TargetLanguageAnalyzer )
+    /// <param name="language">The language (required by <see cref="Reparse(IActivityMonitor)"/>).</param>
+    public SourceCodeEditor( SourceCode code, TransformerHost.Language language )
+        : this( code, language?.TargetLanguageAnalyzer )
     {
         Throw.CheckNotNullArgument( language );
         _language = language;
@@ -46,26 +43,19 @@ public sealed partial class SourceCodeEditor : IDisposable
     /// <summary>
     /// Initializes a new editor, optionally bound to a <see cref="IAnalyzer"/>.
     /// </summary>
-    /// <param name="monitor">Captured monitor. Used internally to track errors.</param>
     /// <param name="code">The code to edit.</param>
-    /// <param name="analyzer">The analyzer (required by <see cref="Reparse()"/>).</param>
-    public SourceCodeEditor( IActivityMonitor monitor,
-                             SourceCode code,
-                             IAnalyzer? analyzer = null )
+    /// <param name="analyzer">The analyzer (required by <see cref="Reparse(IActivityMonitor)"/>).</param>
+    public SourceCodeEditor( SourceCode code, IAnalyzer? analyzer = null )
     {
         Throw.CheckNotNullArgument( code );
         Throw.CheckState( !code.HasEditor );
         code.HasEditor = true;
-        _monitor = monitor;
         _analyzer = analyzer;
         _code = code;
         _tokens = code.InternalTokens;
-        _errorTracker = monitor.OnError( OnError );
         _sharedBuilder = new TokenFilterBuilder();
         _editor = new Editor( this );
     }
-
-    void OnError() => _hasError = true;
 
     /// <summary>
     /// Release this editor.
@@ -74,18 +64,7 @@ public sealed partial class SourceCodeEditor : IDisposable
     public void Dispose()
     {
         _code.HasEditor = false;
-        _errorTracker.Dispose();
     }
-
-    /// <summary>
-    /// Gets the monitor that must be used to signal errors.
-    /// </summary>
-    public IActivityMonitor Monitor => _monitor;
-
-    /// <summary>
-    /// Gets whether this editor is on error.
-    /// </summary>
-    public bool HasError => _hasError;
 
     /// <summary>
     /// Gets the edited code.
@@ -150,41 +129,45 @@ public sealed partial class SourceCodeEditor : IDisposable
 
     /// <summary>
     /// Gets a disposable <see cref="IScopedCodeEditor"/> that supports code
-    /// modification on the filtered tokens.
+    /// modification on the filtered tokens. The failures of the token operators are logged.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="allowEmpty">Whether no match is valid.</param>
     /// <returns>The editor that must be disposed.</returns>
-    public IScopedCodeEditor OpenScopedEditor( bool allowEmpty = false ) => _editor.OpenScoped( allowEmpty );
+    public IScopedCodeEditor OpenScopedEditor( IActivityMonitor monitor, bool allowEmpty = false ) => _editor.OpenScoped( monitor, allowEmpty );
 
     /// <summary>
     /// Unconditionally reparses the <see cref="SourceCode"/>.
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <returns>True on success, false on error.</returns>
-    public bool Reparse() => DoReparse( null );
+    public bool Reparse( IActivityMonitor monitor ) => DoReparse( monitor, null );
 
     /// <summary>
     /// Unconditionally reparses the <see cref="SourceCode"/> with a new <paramref name="newLanguage"/>
     /// and sets it as the current <see cref="Language"/> (and <see cref="Analyzer"/>).
     /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="newLanguage">New language that replaces <see cref="Language"/>.</param>
     /// <returns>True on success, false on error.</returns>
-    public bool Reparse( TransformerHost.Language newLanguage ) => DoReparse( newLanguage );
+    public bool Reparse( IActivityMonitor monitor, TransformerHost.Language newLanguage ) => DoReparse( monitor, newLanguage );
 
-    bool DoReparse( TransformerHost.Language? newLanguage )
+    bool DoReparse( IActivityMonitor monitor, TransformerHost.Language? newLanguage )
     {
         Throw.CheckArgument( newLanguage != null || Analyzer != null );
-        using( _monitor.OpenTrace( "Parsing transformation result." ) )
+        using( monitor.OpenTrace( "Parsing transformation result." ) )
         {
             if( newLanguage != null )
             {
                 if( _language != null )
                 {
-                    _monitor.Trace( $"Changing language from '{_language.LanguageName}' to '{newLanguage.LanguageName}'." );
+                    monitor.Trace( $"Changing language from '{_language.LanguageName}' to '{newLanguage.LanguageName}'." );
                 }
                 _language = newLanguage;
             }
             Throw.DebugAssert( _analyzer != null );
             string text = _code.ToString();
-            var r = _analyzer.TryParse( _monitor, text.AsMemory() );
+            var r = _analyzer.TryParse( monitor, text.AsMemory() );
             if( r == null ) return false;
             r.SourceCode.TransferTo( _code );
             _tokens = _code.InternalTokens;
@@ -194,7 +177,7 @@ public sealed partial class SourceCodeEditor : IDisposable
     }
 
     /// <summary>
-    /// Gets whether <see cref="Reparse(IActivityMonitor, IAnalyzer?)"/> must be called.
+    /// Gets whether <see cref="Reparse(IActivityMonitor)"/> must be called.
     /// </summary>
     public bool NeedReparse => _needReparse;
 

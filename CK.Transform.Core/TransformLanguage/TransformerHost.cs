@@ -315,11 +315,10 @@ public sealed partial class TransformerHost
         AnalyzerResult? r = transformer.Language.TargetLanguageAnalyzer.TryParse( monitor, text );
         if( r == null ) return null;
 
-        var codeEditor = new SourceCodeEditor( monitor, r.SourceCode, transformer.Language );
+        var codeEditor = new SourceCodeEditor( r.SourceCode, transformer.Language );
         try
         {
-            transformer.Apply( codeEditor );
-            if( codeEditor.HasError ) return null;
+            if( !transformer.Apply( monitor, codeEditor ) ) return null;
 
             if( idempotenceCheck && !IdempotenceCheck( monitor, transformer, codeEditor ) )
             {
@@ -330,13 +329,12 @@ public sealed partial class TransformerHost
             {
                 if( t.Language != codeEditor.Language )
                 {
-                    if( !codeEditor.Reparse( t.Language ) )
+                    if( !codeEditor.Reparse( monitor, t.Language ) )
                     {
                         return null;
                     }
                 }
-                t.Apply( codeEditor );
-                if( codeEditor.HasError ) return null;
+                if( !t.Apply( monitor, codeEditor ) ) return null;
                 if( idempotenceCheck && !IdempotenceCheck( monitor, transformer, codeEditor ) )
                 {
                     return null;
@@ -354,8 +352,7 @@ public sealed partial class TransformerHost
                                       SourceCodeEditor codeEditor )
         {
             var t1 = codeEditor.ToString();
-            transformer.Apply( codeEditor );
-            if( codeEditor.HasError )
+            if( !transformer.Apply( monitor, codeEditor ) )
             {
                 monitor.Error( $"Idempotence check: error during the second application of the function." );
                 return false;

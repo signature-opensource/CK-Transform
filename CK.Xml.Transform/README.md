@@ -77,15 +77,16 @@ ones are not (`OrdinalIgnoreCase`).
 
 [`XmlCodeEditorExtensions`](XmlCodeEditorExtensions.cs) edits through a `SourceCodeEditor`. The code is not reparsed:
 the new tokens are XML tokens, and the elements are built again on demand. The elements given to these methods must be
-current (read after the last edit); on failure (an invalid XML fragment, a text in an element that has child elements),
-an error is logged in the editor's monitor.
+current (read after the last edit). The methods that can fail (`AddXmlElement`, `SetXmlAttribute`, `SetXmlText`) take
+the monitor after the editor: on failure (an invalid XML fragment, a text in an element that has child elements), an
+error is logged in it.
 
 ```csharp
 var code = new XmlAnalyzer().ParseOrThrow( text );
-using( var editor = new SourceCodeEditor( monitor, code ) )
+using( var editor = new SourceCodeEditor( code ) )
 {
     var group = code.SelectXmlElements( "Project/ItemGroup", StringComparison.OrdinalIgnoreCase ).First();
-    editor.AddXmlElement( group, """<PackageReference Include="CK.Core" Version="1.0.0" />""" );
+    editor.AddXmlElement( monitor, group, """<PackageReference Include="CK.Core" Version="1.0.0" />""" );
     var old = code.GetAllXmlElements().Where( e => e.GetAttribute( "Include" ) == "Old" );
     editor.RemoveXmlElements( old );
 }

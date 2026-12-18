@@ -19,10 +19,10 @@ public abstract class TransformStatement : SourceSpan
 
     /// <summary>
     /// Applies the transformation.
-    /// Errors are emitted to the <paramref name="monitor"/> (that is the <see cref="SourceCodeEditor.Monitor"/>)
-    /// to fail a transformation: <see cref="SourceCodeEditor.HasError"/> is the final result.
+    /// Errors are emitted to the <paramref name="monitor"/> to fail a transformation: an error logged while the
+    /// transformation is applied is its failure.
     /// </summary>
-    /// <param name="monitor">The <see cref="SourceCodeEditor.Monitor"/>.</param>
+    /// <param name="monitor">The monitor to use.</param>
     /// <param name="editor">The code to transform.</param>
     public abstract void Apply( IActivityMonitor monitor, SourceCodeEditor editor );
 }

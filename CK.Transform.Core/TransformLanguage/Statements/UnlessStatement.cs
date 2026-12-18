@@ -30,14 +30,14 @@ public sealed class UnlessStatement : TransformStatement
     {
         var count = editor.PushTokenOperator( new InjectionPointFilterOperator( false, _target ) );
         bool hasMatches;
-        using( var e = editor.OpenScopedEditor( allowEmpty: true ) )
+        using( var e = editor.OpenScopedEditor( monitor, allowEmpty: true ) )
         {
             hasMatches = e.Tokens.NextEach( skipEmpty: true );
         }
         if( hasMatches )
         {
             _body.Apply( monitor, editor );
-            using( var e = editor.OpenScopedEditor( allowEmpty: true ) )
+            using( var e = editor.OpenScopedEditor( monitor, allowEmpty: true ) )
             {
                 while( e.Tokens.NextEach( skipEmpty: true ) )
                 {
